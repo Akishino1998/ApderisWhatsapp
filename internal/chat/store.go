@@ -178,6 +178,7 @@ type Message struct {
 	At           time.Time `json:"business_at"`
 	Kind         string    `json:"content_kind"`
 	Viewed       bool      `json:"viewed"`
+	ReplyTo      *string   `json:"reply_to,omitempty"`
 }
 
 type Conversation struct {
@@ -224,14 +225,14 @@ func (s *Store) History(ctx context.Context, c access.Claims, conv string, befor
 		if !visible {
 			return ErrNotFound
 		}
-		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind,EXISTS(SELECT 1 FROM gateway.message_views r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id AND r.user_ref=$6) FROM gateway.messages m WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.conversation_id=$4 AND m.business_at<$5 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, conv, before, c.User)
+		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind,EXISTS(SELECT 1 FROM gateway.message_views r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id AND r.user_ref=$6),m.reply_to::text FROM gateway.messages m WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.conversation_id=$4 AND m.business_at<$5 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, conv, before, c.User)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var m Message
-			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind, &m.Viewed); err != nil {
+			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind, &m.Viewed, &m.ReplyTo); err != nil {
 				return err
 			}
 			out = append(out, m)
@@ -242,6 +243,17 @@ func (s *Store) History(ctx context.Context, c access.Claims, conv string, befor
 }
 
 func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key string, schedule ...time.Time) (string, error) {
+	return s.queue(ctx, c, conv, body, key, "", schedule...)
+}
+
+func (s *Store) QueueReply(ctx context.Context, c access.Claims, conv, body, key, reply string, schedule ...time.Time) (string, error) {
+	if _, err := uuid.Parse(reply); err != nil {
+		return "", ErrInput
+	}
+	return s.queue(ctx, c, conv, body, key, reply, schedule...)
+}
+
+func (s *Store) queue(ctx context.Context, c access.Claims, conv, body, key, reply string, schedule ...time.Time) (string, error) {
 	if !c.Has("whatsapp.send") || !c.Has("whatsapp.view") {
 		return "", access.ErrDenied
 	}
@@ -256,6 +268,9 @@ func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key stri
 	kh := sha256.Sum256([]byte(key))
 	var sendAt *time.Time
 	payload := conv + "\x00" + body
+	if reply != "" {
+		payload += "\x00reply:" + reply
+	}
 	if len(schedule) > 0 && !schedule[0].IsZero() {
 		at := schedule[0].UTC().Truncate(time.Microsecond)
 		sendAt = &at
@@ -293,6 +308,15 @@ func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key stri
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		if reply != "" {
+			var visible bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND id=$5 AND content_kind='text' AND status IN ('sent','received'))", n.App, n.Tenant, n.Account, conv, reply).Scan(&visible); err != nil {
+				return err
+			}
+			if !visible {
+				return ErrNotFound
+			}
+		}
 		state := "queued"
 		if sendAt != nil {
 			if !sendAt.After(time.Now()) || !access.HasIntrospection(ctx, tx, n.App) {
@@ -301,7 +325,11 @@ func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key stri
 			state = "scheduled"
 		}
 		waid := strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", ""))
-		err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,actor_ref,permission_version,auth_claims,body,business_at,status,key_hash,payload_hash,expires_at,available_at) VALUES($1,$2,$3,$4,$5,'self','outbound','apderis',$6,$7,$8,$9,coalesce($12::timestamptz,clock_timestamp()),$13,$10,$11,coalesce($12::timestamptz,clock_timestamp())+interval '15 minutes',coalesce($12::timestamptz,clock_timestamp())) RETURNING id::text", n.App, n.Tenant, n.Account, conv, waid, c.User, c.Version, auth, body, kh[:], ph[:], sendAt, state).Scan(&id)
+		var replyID any
+		if reply != "" {
+			replyID = reply
+		}
+		err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,actor_ref,permission_version,auth_claims,body,business_at,status,key_hash,payload_hash,expires_at,available_at,reply_to) VALUES($1,$2,$3,$4,$5,'self','outbound','apderis',$6,$7,$8,$9,coalesce($12::timestamptz,clock_timestamp()),$13,$10,$11,coalesce($12::timestamptz,clock_timestamp())+interval '15 minutes',coalesce($12::timestamptz,clock_timestamp()),$14) RETURNING id::text", n.App, n.Tenant, n.Account, conv, waid, c.User, c.Version, auth, body, kh[:], ph[:], sendAt, state, replyID).Scan(&id)
 		if err != nil {
 			return err
 		}

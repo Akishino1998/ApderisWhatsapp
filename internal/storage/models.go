@@ -159,6 +159,7 @@ type GatewayMessage struct {
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
 	DispatchRef       pgtype.UUID        `json:"dispatch_ref"`
 	Category          pgtype.Text        `json:"category"`
+	ReplyTo           pgtype.UUID        `json:"reply_to"`
 }
 
 type GatewayMessageReceipt struct {

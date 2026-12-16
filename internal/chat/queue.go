@@ -54,6 +54,11 @@ type Job struct {
 	Scheduled                         bool
 	Authorization                     access.Claims
 	DispatchRef, Category             string
+	Reply                             *ReplyTarget
+}
+
+type ReplyTarget struct {
+	ID, Sender, Text string
 }
 
 func status(ctx context.Context, tx pgx.Tx, n Scope, j Job, state string) error {
@@ -70,10 +75,10 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 		var j Job
 		j.Scope.App = app
 		var auth []byte
-		var dispatch, category *string
+		var dispatch, category, reply *string
 		var state string
 		var expired, active bool
-		err := tx.QueryRow(ctx, "SELECT m.tenant_id,m.account_id,m.id::text,m.conversation_id::text,c.chat_jid,m.wa_id,m.body,c.is_group,m.auth_claims,m.status,m.expires_at<=clock_timestamp(),a.ownership_state='active',m.dispatch_ref::text,m.category FROM gateway.messages m JOIN gateway.conversations c ON c.application_id=m.application_id AND c.tenant_id=m.tenant_id AND c.account_id=m.account_id AND c.id=m.conversation_id JOIN gateway.accounts a ON a.application_id=m.application_id AND a.tenant_id=m.tenant_id AND a.id=m.account_id WHERE m.application_id=$1 AND ((m.status IN ('queued','scheduled') AND m.available_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM gateway.messages busy WHERE busy.application_id=m.application_id AND busy.tenant_id=m.tenant_id AND busy.account_id=m.account_id AND busy.status='sending')) OR (m.status='sending' AND m.started_at<clock_timestamp()-interval '2 minutes')) ORDER BY m.business_at,m.id FOR UPDATE OF m SKIP LOCKED LIMIT 1", app).Scan(&j.Scope.Tenant, &j.Scope.Account, &j.ID, &j.Conversation, &j.JID, &j.WAID, &j.Body, &j.Group, &auth, &state, &expired, &active, &dispatch, &category)
+		err := tx.QueryRow(ctx, "SELECT m.tenant_id,m.account_id,m.id::text,m.conversation_id::text,c.chat_jid,m.wa_id,m.body,c.is_group,m.auth_claims,m.status,m.expires_at<=clock_timestamp(),a.ownership_state='active',m.dispatch_ref::text,m.category,m.reply_to::text FROM gateway.messages m JOIN gateway.conversations c ON c.application_id=m.application_id AND c.tenant_id=m.tenant_id AND c.account_id=m.account_id AND c.id=m.conversation_id JOIN gateway.accounts a ON a.application_id=m.application_id AND a.tenant_id=m.tenant_id AND a.id=m.account_id WHERE m.application_id=$1 AND ((m.status IN ('queued','scheduled') AND m.available_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM gateway.messages busy WHERE busy.application_id=m.application_id AND busy.tenant_id=m.tenant_id AND busy.account_id=m.account_id AND busy.status='sending')) OR (m.status='sending' AND m.started_at<clock_timestamp()-interval '2 minutes')) ORDER BY m.business_at,m.id FOR UPDATE OF m SKIP LOCKED LIMIT 1", app).Scan(&j.Scope.Tenant, &j.Scope.Account, &j.ID, &j.Conversation, &j.JID, &j.WAID, &j.Body, &j.Group, &auth, &state, &expired, &active, &dispatch, &category, &reply)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -103,6 +108,17 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 			j.DispatchRef = *dispatch
 			j.Category = *category
 		}
+		if reply != nil {
+			var target ReplyTarget
+			err := tx.QueryRow(ctx, "SELECT wa_id,sender_ref,body FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND id=$5 AND content_kind='text' AND status IN ('sent','received')", j.Scope.App, j.Scope.Tenant, j.Scope.Account, j.Conversation, *reply).Scan(&target.ID, &target.Sender, &target.Text)
+			if errors.Is(err, pgx.ErrNoRows) {
+				active = false
+			} else if err != nil {
+				return err
+			} else {
+				j.Reply = &target
+			}
+		}
 		check := access.Check
 		if j.Scheduled {
 			check = access.CheckGrant
@@ -131,6 +147,22 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 
 func (s *Store) finish(ctx context.Context, j Job, state string) error {
 	return access.Scoped(ctx, s.DB, j.Scope.App, func(tx pgx.Tx) error { return status(ctx, tx, j.Scope, j, state) })
+}
+
+func (s *Store) refreshReply(ctx context.Context, j *Job) error {
+	return access.Scoped(ctx, s.DB, j.Scope.App, func(tx pgx.Tx) error {
+		var target ReplyTarget
+		err := tx.QueryRow(ctx, `SELECT target.wa_id,target.sender_ref,target.body FROM gateway.messages m
+			JOIN gateway.messages target ON target.application_id=m.application_id AND target.tenant_id=m.tenant_id
+			AND target.account_id=m.account_id AND target.conversation_id=m.conversation_id AND target.id=m.reply_to
+			WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.id=$4
+			AND target.content_kind='text' AND target.status IN ('sent','received')`,
+			j.Scope.App, j.Scope.Tenant, j.Scope.Account, j.ID).Scan(&target.ID, &target.Sender, &target.Text)
+		if err == nil {
+			j.Reply = &target
+		}
+		return err
+	})
 }
 
 // Run processes durable jobs. An attempted send with no acknowledgement is
@@ -172,6 +204,21 @@ func (s *Store) Run(ctx context.Context, send func(context.Context, Job) (bool, 
 				_ = s.finish(saveCtx, *j, state)
 				stop()
 				continue
+			}
+			if j.Reply != nil {
+				if err := s.refreshReply(ctx, j); err != nil {
+					state := "queued"
+					if j.Scheduled {
+						state = "scheduled"
+					}
+					if errors.Is(err, pgx.ErrNoRows) {
+						state = "cancelled"
+					}
+					saveCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+					_ = s.finish(saveCtx, *j, state)
+					stop()
+					continue
+				}
 			}
 			sendCtx, cancel := context.WithTimeout(ctx, 80*time.Second)
 			attempted, sendErr := send(sendCtx, *j)

@@ -432,4 +432,49 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if recheck.Err() != nil {
 		t.Fatal("live socket retained revoked access")
 	}
+	allowed.Store(true)
+	replyEvent := &events.Message{Info: types.MessageInfo{MessageSource: source, ID: "reply-target", Timestamp: time.Now()},
+		Message: &waE2E.Message{Conversation: proto.String("quoted text")}}
+	if err = s.Ingest(ctx, scope, replyEvent); err != nil {
+		t.Fatal(err)
+	}
+	history, err = s.History(ctx, verified2, convs[0].ID, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var target string
+	for _, m := range history {
+		if m.Body == "quoted text" {
+			target = m.ID
+		}
+	}
+	if target == "" {
+		t.Fatal("reply target missing")
+	}
+	replyID, err := s.QueueReply(ctx, verified2, convs[0].ID, "reply", "reply-key", target)
+	if err != nil {
+		t.Fatal("queue reply", err)
+	}
+	if replay, err := s.QueueReply(ctx, verified2, convs[0].ID, "reply", "reply-key", target); err != nil || replay != replyID {
+		t.Fatal("reply idempotency", err)
+	}
+	history, err = s.History(ctx, verified2, convs[0].ID, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, m := range history {
+		if m.ID == replyID && m.ReplyTo != nil && *m.ReplyTo == target {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("reply reference missing")
+	}
+	if err = s.Ingest(ctx, scope, change(waE2E.ProtocolMessage_REVOKE, "reply-target", "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.QueueReply(ctx, verified2, convs[0].ID, "another", "reply-key-2", target); !errors.Is(err, chat.ErrNotFound) {
+		t.Fatal("revoked reply target accepted", err)
+	}
 }

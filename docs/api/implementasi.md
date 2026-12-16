@@ -36,3 +36,8 @@ masih berupa draf. Daftar berikut mencatat rute implementasi saat ini.
 
 Lihat [keandalan pengiriman](../keandalan-pengiriman.md) dan
 [privasi pesan](../privasi-pesan.md) untuk perilaku antrean dan media.
+
+Pengiriman teks menerima `reply_to` opsional berisi UUID pesan teks terkirim
+atau diterima dalam percakapan yang sama. Gunakan kembali `Idempotency-Key`
+ketika mengulang permintaan. Pekerja membatalkan balasan jika pesan rujukan
+sudah dihapus atau kedaluwarsa sebelum dikirim.

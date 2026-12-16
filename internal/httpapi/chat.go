@@ -74,6 +74,7 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 			Conversation string     `json:"conversation_id"`
 			Type         string     `json:"type"`
 			Text         string     `json:"text"`
+			ReplyTo      string     `json:"reply_to"`
 			SendAt       *time.Time `json:"send_at,omitempty"`
 		}
 		keys := r.Header.Values("Idempotency-Key")
@@ -85,7 +86,13 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 		if body.SendAt != nil {
 			at = *body.SendAt
 		}
-		id, err := s.Queue(r.Context(), c, body.Conversation, body.Text, keys[0], at)
+		var id string
+		var err error
+		if body.ReplyTo != "" {
+			id, err = s.QueueReply(r.Context(), c, body.Conversation, body.Text, keys[0], body.ReplyTo, at)
+		} else {
+			id, err = s.Queue(r.Context(), c, body.Conversation, body.Text, keys[0], at)
+		}
 		if err != nil {
 			chatError(w, err)
 			return

@@ -40,7 +40,11 @@ type readCommand struct {
 type sendCommand struct {
 	ctx           context.Context
 	jid, id, body string
+	reply         *ReplyTarget
 	result        chan sendResult
+}
+type ReplyTarget struct {
+	ID, Sender, Text string
 }
 type sendResult struct {
 	at        time.Time
@@ -359,7 +363,22 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 						}
 						sendCtx, cancel := context.WithCancel(cmd.ctx)
 						stop := context.AfterFunc(ctx, cancel)
-						response, err := client.SendMessage(sendCtx, jid, &waE2E.Message{Conversation: proto.String(cmd.body)}, whatsmeow.SendRequestExtra{ID: types.MessageID(cmd.id)})
+						message := &waE2E.Message{Conversation: proto.String(cmd.body)}
+						if cmd.reply != nil {
+							participant := cmd.reply.Sender
+							if participant == "self" && client.Store.ID != nil {
+								participant = client.Store.ID.ToNonAD().String()
+							}
+							info := &waE2E.ContextInfo{StanzaID: proto.String(cmd.reply.ID),
+								QuotedMessage: &waE2E.Message{Conversation: proto.String(cmd.reply.Text)}}
+							if participant != "" && participant != "self" {
+								info.Participant = proto.String(participant)
+							}
+							message = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+								Text: proto.String(cmd.body), ContextInfo: info,
+							}}
+						}
+						response, err := client.SendMessage(sendCtx, jid, message, whatsmeow.SendRequestExtra{ID: types.MessageID(cmd.id)})
 						stop()
 						cancel()
 						cmd.result <- sendResult{at: response.Timestamp, attempted: true, err: err}
@@ -511,12 +530,16 @@ func (s *Sessions) Logout(ctx context.Context, scope SessionScope) error {
 // Send reports whether the request may have reached WhatsApp. Callers must
 // preserve an uncertain result and reconcile it using the supplied message ID.
 func (s *Sessions) Send(ctx context.Context, scope SessionScope, jid, id, body string) (time.Time, bool, error) {
+	return s.SendWithReply(ctx, scope, jid, id, body, nil)
+}
+
+func (s *Sessions) SendWithReply(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget) (time.Time, bool, error) {
 	value, ok := s.controls.Load(scope)
 	if !ok {
 		return time.Time{}, false, ErrSessionUnavailable
 	}
 	w := value.(*sessionWorker)
-	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, result: make(chan sendResult, 1)}
+	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, reply: reply, result: make(chan sendResult, 1)}
 	available := time.NewTimer(2 * time.Second)
 	defer available.Stop()
 	select {
