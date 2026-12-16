@@ -13,7 +13,8 @@ import (
 )
 
 func contentKind(e *events.Message) string {
-	if e.IsViewOnce || e.IsViewOnceV2 || e.IsViewOnceV2Extension || e.IsSpoiler {
+	if e.IsViewOnce || e.IsViewOnceV2 || e.IsViewOnceV2Extension || e.IsSpoiler ||
+		e.Message.GetImageMessage().GetViewOnce() || e.Message.GetVideoMessage().GetViewOnce() || e.Message.GetAudioMessage().GetViewOnce() {
 		return "view_once"
 	}
 	if e.IsEphemeral {
@@ -110,12 +111,15 @@ func (s *Store) mutate(ctx context.Context, n Scope, e *events.Message) (bool, e
 		if revoked {
 			err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,body,business_at,status,content_kind,mutation_at) VALUES($1,$2,$3,$4,$5,$6,$7,'whatsapp','',$8,$9,'revoked',$8) ON CONFLICT(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref) DO UPDATE SET body='',content_kind='revoked',mutation_at=EXCLUDED.mutation_at,revision=gateway.messages.revision+1 WHERE gateway.messages.content_kind<>'revoked' RETURNING id::text", n.App, n.Tenant, n.Account, conv, key.GetID(), sender, direction, at, status).Scan(&id)
 		} else {
-			err = tx.QueryRow(ctx, "UPDATE gateway.messages SET body=$7,content_kind=$8,mutation_at=$9,revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND wa_id=$5 AND sender_ref=$6 AND content_kind<>'revoked' AND (mutation_at IS NULL OR mutation_at<$9) RETURNING id::text", n.App, n.Tenant, n.Account, conv, key.GetID(), sender, body, kind, at).Scan(&id)
+			err = tx.QueryRow(ctx, "UPDATE gateway.messages SET body=$7,content_kind=$8,mutation_at=$9,revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND wa_id=$5 AND sender_ref=$6 AND content_kind NOT IN ('revoked','expired') AND (mutation_at IS NULL OR mutation_at<$9) RETURNING id::text", n.App, n.Tenant, n.Account, conv, key.GetID(), sender, body, kind, at).Scan(&id)
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, "DELETE FROM gateway.media_descriptors WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND message_id=$4", n.App, n.Tenant, n.Account, id); err != nil {
 			return err
 		}
 		event := "message.edited"

@@ -108,6 +108,15 @@ type GatewayEntitlement struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 }
 
+type GatewayMediaDescriptor struct {
+	ApplicationID pgtype.UUID `json:"application_id"`
+	TenantID      pgtype.UUID `json:"tenant_id"`
+	AccountID     pgtype.UUID `json:"account_id"`
+	MessageID     pgtype.UUID `json:"message_id"`
+	Descriptor    []byte      `json:"descriptor"`
+	ByteLength    int64       `json:"byte_length"`
+}
+
 type GatewayMessage struct {
 	ID                pgtype.UUID        `json:"id"`
 	ApplicationID     pgtype.UUID        `json:"application_id"`

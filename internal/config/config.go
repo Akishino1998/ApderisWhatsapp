@@ -10,9 +10,12 @@ import (
 )
 
 type Config struct {
-	Address   string
-	DBAddress string
-	Password  string
+	Address                                                                             string
+	DBAddress                                                                           string
+	Password                                                                            string
+	AdminUser, AdminPasswordHash, AdminTOTPSecret, AdminAllowedIPs, AdminTrustedProxies string
+	AlertEndpoint                                                                       string
+	MediaKey                                                                            string
 }
 
 func Load() (Config, error) {
@@ -43,8 +46,15 @@ func Load() (Config, error) {
 		return Config{}, errors.New("OWAFS_APP_PASSWORD wajib diisi")
 	}
 	return Config{
-		Address:   net.JoinHostPort(value("OWAFS_BIND_HOST", "127.0.0.1"), port),
-		DBAddress: net.JoinHostPort(value("OWAFS_DB_HOST", "127.0.0.1"), dbPort),
-		Password:  password,
+		Address:             net.JoinHostPort(value("OWAFS_BIND_HOST", "127.0.0.1"), port),
+		DBAddress:           net.JoinHostPort(value("OWAFS_DB_HOST", "127.0.0.1"), dbPort),
+		Password:            password,
+		AdminUser:           value("OWAFS_ADMIN_USER", ""),
+		AdminPasswordHash:   value("OWAFS_ADMIN_PASSWORD_HASH", ""),
+		AdminTOTPSecret:     value("OWAFS_ADMIN_TOTP_SECRET", ""),
+		AdminAllowedIPs:     value("OWAFS_ADMIN_ALLOWED_IPS", ""),
+		AdminTrustedProxies: value("OWAFS_ADMIN_TRUSTED_PROXIES", ""),
+		AlertEndpoint:       value("OWAFS_ALERT_ENDPOINT", ""),
+		MediaKey:            value("OWAFS_MEDIA_KEY", ""),
 	}, nil
 }

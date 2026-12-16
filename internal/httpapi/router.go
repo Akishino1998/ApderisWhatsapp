@@ -20,6 +20,14 @@ import (
 )
 
 func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, pairings *whatsapp.Pairings, sessions ...*whatsapp.Sessions) http.Handler {
+	var manager *whatsapp.Sessions
+	if len(sessions) > 0 {
+		manager = sessions[0]
+	}
+	return NewWithChat(log, check, db, pairings, manager, &chat.Store{DB: db})
+}
+
+func NewWithChat(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, pairings *whatsapp.Pairings, manager *whatsapp.Sessions, chats *chat.Store) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -81,12 +89,9 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 	r.Get("/v1/tenants/{tenant}/accounts", authenticated(db, listAccounts))
 	r.Post("/v1/tenants/{tenant}/accounts/{account}/pairings", authenticated(db, startPairing(pairings)))
 	r.Get("/v1/tenants/{tenant}/accounts/{account}/pairings/{pairing}", authenticated(db, getPairing(pairings)))
-	var manager *whatsapp.Sessions
-	if len(sessions) > 0 {
-		manager = sessions[0]
-	}
 	r.Post("/v1/tenants/{tenant}/accounts/{account}/disconnect", authenticated(db, logoutAccount(manager)))
-	chatRoutes(r, db, &chat.Store{DB: db})
+	chatRoutes(r, db, chats)
+	mediaRoutes(r, db, chats, manager)
 	return r
 }
 

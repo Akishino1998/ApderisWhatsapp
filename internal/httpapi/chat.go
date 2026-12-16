@@ -113,7 +113,18 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 		writeJSON(w, 200, map[string]string{"status": "cancelled"})
 	}))
 	r.Get("/v1/accounts/{account}/search", browser(db, "whatsapp.view", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
-		out, err := s.Search(r.Context(), c, r.URL.Query().Get("q"))
+		var dates [2]*time.Time
+		for i, key := range []string{"from", "to"} {
+			if raw := r.URL.Query().Get(key); raw != "" {
+				t, err := time.Parse(time.RFC3339Nano, raw)
+				if err != nil {
+					chatError(w, chat.ErrInput)
+					return
+				}
+				dates[i] = &t
+			}
+		}
+		out, err := s.SearchFiltered(r.Context(), c, r.URL.Query().Get("q"), r.URL.Query().Get("actor"), dates[0], dates[1])
 		if err != nil {
 			chatError(w, err)
 			return
@@ -180,6 +191,7 @@ func realtime(db *pgxpool.Pool, s *chat.Store) http.HandlerFunc {
 		}
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
+		lastVerified := time.Now()
 		for {
 			select {
 			case <-ctx.Done():
@@ -189,6 +201,15 @@ func realtime(db *pgxpool.Pool, s *chat.Store) http.HandlerFunc {
 				if access.CurrentOrigin(ctx, db, c, origin) != nil {
 					_ = conn.Close(websocket.StatusPolicyViolation, "access denied")
 					return
+				}
+				// Recheck the application while the socket is open. A failed
+				// verification closes the connection before any further events.
+				if time.Since(lastVerified) >= 5*time.Second {
+					if access.Introspect(ctx, db, c) != nil {
+						_ = conn.Close(websocket.StatusPolicyViolation, "access denied")
+						return
+					}
+					lastVerified = time.Now()
 				}
 				events, err := s.LiveEvents(ctx, c, seq)
 				if err != nil {

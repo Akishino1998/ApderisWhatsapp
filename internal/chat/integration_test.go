@@ -102,7 +102,7 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if _, err = access.Verify(ctx, db, token+"x"); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("invalid signature accepted", err)
 	}
-	s := &chat.Store{DB: db}
+	s := &chat.Store{DB: db, MediaKey: make([]byte, 32)}
 	scope := chat.Scope{App: app, Tenant: tenant, Account: id}
 	for _, group := range []bool{false, true} {
 		jid := types.NewJID("12025550142", types.DefaultUserServer)
@@ -216,6 +216,58 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	}); err != nil || views != 1 || reads != 0 {
 		t.Fatal("restricted read receipt", views, reads, err)
 	}
+	media := &events.Message{Info: types.MessageInfo{MessageSource: source, ID: "media-test", Timestamp: time.Now()},
+		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{DirectPath: proto.String("/media/test"), MediaKey: make([]byte, 32), FileSHA256: make([]byte, 32), FileEncSHA256: make([]byte, 32), FileLength: proto.Uint64(42)}}}
+	if err = s.Ingest(ctx, scope, media); err != nil {
+		t.Fatal(err)
+	}
+	history, err = s.History(ctx, verified, convs[0].ID, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mediaID string
+	for _, m := range history {
+		if m.Kind == "image" {
+			mediaID = m.ID
+		}
+	}
+	if mediaID == "" {
+		t.Fatal("missing media marker")
+	}
+	if _, err = s.Media(ctx, verified, mediaID); err != nil {
+		t.Fatal("media descriptor", err)
+	}
+	media.Info.ID = "view-once-flag"
+	media.Message.ImageMessage.ViewOnce = proto.Bool(true)
+	if err = s.Ingest(ctx, scope, media); err != nil {
+		t.Fatal(err)
+	}
+	history, err = s.History(ctx, verified, convs[0].ID, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range history {
+		if m.Kind == "view_once" {
+			if _, err = s.Media(ctx, verified, m.ID); !errors.Is(err, chat.ErrMediaUnavailable) {
+				t.Fatal("restricted descriptor exposed", err)
+			}
+		}
+	}
+	if err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO gateway.entitlements(application_id,tenant_id,version,max_accounts,media_bytes,message_days,media_days,effective_at) VALUES($1,$2,1,1,0,1,1,clock_timestamp())", app, tenant); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE gateway.messages SET business_at=clock_timestamp()-interval '2 days' WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", app, tenant, id, mediaID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SweepRetention(ctx, app); err != nil {
+		t.Fatal("retention", err)
+	}
+	if _, err = s.Media(ctx, verified, mediaID); !errors.Is(err, chat.ErrMediaUnavailable) {
+		t.Fatal("expired media available", err)
+	}
 	if _, err = webhook.Configure(ctx, db, app, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -302,5 +354,33 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	allowed.Store(false)
 	if _, err = access.Verify(ctx, db, token); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("callback revocation ignored", err)
+	}
+	allowed.Store(true)
+	ticket, err = access.Ticket(ctx, db, verified2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, _, err := websocket.Dial(ctx, server.URL+"/v1/realtime", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{origin}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.CloseNow()
+	frame, _ = json.Marshal(map[string]string{"ticket": ticket})
+	if err = live.Write(ctx, websocket.MessageText, frame); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = live.Read(ctx); err != nil {
+		t.Fatal(err)
+	}
+	allowed.Store(false)
+	recheck, stopRecheck := context.WithTimeout(ctx, 9*time.Second)
+	defer stopRecheck()
+	for {
+		if _, _, err = live.Read(recheck); err != nil {
+			break
+		}
+	}
+	if recheck.Err() != nil {
+		t.Fatal("live socket retained revoked access")
 	}
 }

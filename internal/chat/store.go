@@ -23,7 +23,10 @@ var ErrInput = errors.New("invalid_message")
 var ErrConflict = errors.New("message_conflict")
 var ErrNotFound = errors.New("message_not_found")
 
-type Store struct{ DB *pgxpool.Pool }
+type Store struct {
+	DB       *pgxpool.Pool
+	MediaKey []byte
+}
 type Scope struct{ App, Tenant, Account pgtype.UUID }
 
 func ScopeOf(c access.Claims) Scope { a, t, n, _ := c.IDs(); return Scope{a, t, n} }
@@ -150,6 +153,9 @@ func (s *Store) Ingest(ctx context.Context, scope Scope, e *events.Message) erro
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+		if err = s.saveMedia(ctx, tx, scope, message, kind, e); err != nil {
 			return err
 		}
 		return emit(ctx, tx, scope, e.Info.IsGroup, "message.created", map[string]any{"conversation_id": conv, "message_id": message, "status": status, "source": "whatsapp", "direction": direction, "business_at": e.Info.Timestamp})
@@ -314,12 +320,26 @@ func (s *Store) Message(ctx context.Context, c access.Claims, id string) (Messag
 }
 
 func (s *Store) Search(ctx context.Context, c access.Claims, term string) ([]Message, error) {
+	return s.SearchFiltered(ctx, c, term, "", nil, nil)
+}
+
+func (s *Store) SearchFiltered(ctx context.Context, c access.Claims, term, actor string, from, to *time.Time) ([]Message, error) {
 	if !validBody(term) || len(term) > 256 {
 		return nil, ErrInput
 	}
+	if len(actor) > 255 || (from != nil && to != nil && !from.Before(*to)) {
+		return nil, ErrInput
+	}
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(term) + "%"
 	out := []Message{}
 	err := s.user(ctx, c, func(tx pgx.Tx, n Scope) error {
-		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind FROM gateway.messages m JOIN gateway.conversations v ON v.application_id=m.application_id AND v.tenant_id=m.tenant_id AND v.account_id=m.account_id AND v.id=m.conversation_id WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND (NOT v.is_group OR $4) AND m.content_kind='text' AND strpos(lower(m.body),lower($5))>0 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, c.Has("whatsapp.group"), term)
+		rows, err := tx.Query(ctx, `SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind
+			FROM gateway.messages m JOIN gateway.conversations v ON v.application_id=m.application_id AND v.tenant_id=m.tenant_id AND v.account_id=m.account_id AND v.id=m.conversation_id
+			WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND (NOT v.is_group OR $4)
+			AND ((m.content_kind='text' AND lower(m.body) LIKE lower($5)) OR lower(v.chat_jid) LIKE lower($5))
+			AND ($6::text='' OR m.actor_ref=$6) AND ($7::timestamptz IS NULL OR m.business_at>=$7)
+			AND ($8::timestamptz IS NULL OR m.business_at<$8) ORDER BY m.business_at DESC,m.id DESC LIMIT 100`,
+			n.App, n.Tenant, n.Account, c.Has("whatsapp.group"), pattern, actor, from, to)
 		if err != nil {
 			return err
 		}

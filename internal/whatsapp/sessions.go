@@ -23,11 +23,12 @@ const sessionOwnerLock int64 = 741922603482
 
 type SessionScope struct{ App, Tenant, Account pgtype.UUID }
 type sessionWorker struct {
-	cancel   context.CancelFunc
-	done     chan struct{}
-	commands chan logoutCommand
-	sends    chan sendCommand
-	reads    chan readCommand
+	cancel    context.CancelFunc
+	done      chan struct{}
+	commands  chan logoutCommand
+	sends     chan sendCommand
+	reads     chan readCommand
+	downloads chan downloadCommand
 }
 
 type readCommand struct {
@@ -56,19 +57,20 @@ var ErrSessionUnavailable = errors.New("session_unavailable")
 // Sessions owns the WhatsApp connections in one gateway process. A database
 // advisory lock prevents two processes from opening the same devices.
 type Sessions struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	db        *pgxpool.Pool
-	store     *Store
-	log       *slog.Logger
-	owner     *pgxpool.Conn
-	workers   map[SessionScope]*sessionWorker
-	controls  sync.Map
-	done      chan struct{}
-	ready     atomic.Bool
-	once      sync.Once
-	onMessage func(SessionScope, *events.Message)
-	onReceipt func(SessionScope, *events.Receipt)
+	ctx        context.Context
+	cancel     context.CancelFunc
+	db         *pgxpool.Pool
+	store      *Store
+	log        *slog.Logger
+	owner      *pgxpool.Conn
+	workers    map[SessionScope]*sessionWorker
+	controls   sync.Map
+	done       chan struct{}
+	ready      atomic.Bool
+	once       sync.Once
+	onMessage  func(SessionScope, *events.Message)
+	onReceipt  func(SessionScope, *events.Receipt)
+	mediaSlots chan struct{}
 }
 
 type Handlers struct {
@@ -88,7 +90,7 @@ func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *
 	}
 	ctx, cancel := context.WithCancel(parent)
 	s := &Sessions{ctx: ctx, cancel: cancel, db: db, store: store, log: log, owner: owner,
-		workers: make(map[SessionScope]*sessionWorker), done: make(chan struct{})}
+		workers: make(map[SessionScope]*sessionWorker), done: make(chan struct{}), mediaSlots: make(chan struct{}, 4)}
 	s.ready.Store(true)
 	if len(handlers) > 0 {
 		s.onMessage = handlers[0].Message
@@ -206,7 +208,7 @@ func (s *Sessions) run() {
 				continue
 			}
 			ctx, cancel := context.WithCancel(s.ctx)
-			w := &sessionWorker{cancel: cancel, done: make(chan struct{}), commands: make(chan logoutCommand), sends: make(chan sendCommand), reads: make(chan readCommand)}
+			w := &sessionWorker{cancel: cancel, done: make(chan struct{}), commands: make(chan logoutCommand), sends: make(chan sendCommand), reads: make(chan readCommand), downloads: make(chan downloadCommand)}
 			s.workers[scope] = w
 			s.controls.Store(scope, w)
 			go func(scope SessionScope, w *sessionWorker) {
@@ -317,6 +319,25 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 					select {
 					case <-ctx.Done():
 						waiting = false
+					case cmd := <-w.downloads:
+						if !client.IsLoggedIn() || cmd.ctx.Err() != nil {
+							cmd.result <- ErrSessionUnavailable
+							continue
+						}
+						select {
+						case s.mediaSlots <- struct{}{}:
+							go func() {
+								defer func() { <-s.mediaSlots }()
+								dctx, cancel := context.WithTimeout(cmd.ctx, 45*time.Second)
+								stop := context.AfterFunc(ctx, cancel)
+								err := client.DownloadToFile(dctx, cmd.message, &limitedFile{file: cmd.file, limit: (32 << 20) + 64})
+								stop()
+								cancel()
+								cmd.result <- err
+							}()
+						default:
+							cmd.result <- ErrSessionUnavailable
+						}
 					case cmd := <-w.reads:
 						chat, e1 := types.ParseJID(cmd.chat)
 						sender, e2 := types.ParseJID(cmd.sender)

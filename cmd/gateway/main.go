@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"io"
 	"log"
@@ -18,9 +20,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mau.fi/whatsmeow/types/events"
 	"whatsapp.apderis.com/gateway/internal/account"
+	"whatsapp.apderis.com/gateway/internal/admin"
 	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
+	"whatsapp.apderis.com/gateway/internal/monitor"
 	"whatsapp.apderis.com/gateway/internal/webhook"
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
@@ -52,6 +56,13 @@ func run(logger *slog.Logger) error {
 		return errors.New("konfigurasi PostgreSQL tidak valid")
 	}
 	defer db.Close()
+	adminPanel, err := admin.New(db, admin.Config{User: cfg.AdminUser, PasswordHash: cfg.AdminPasswordHash, TOTPSecret: cfg.AdminTOTPSecret, AllowedIPs: cfg.AdminAllowedIPs, TrustedProxies: cfg.AdminTrustedProxies})
+	if err != nil {
+		return errors.New("konfigurasi admin tidak valid")
+	}
+	if monitor.ValidateEndpoint(cfg.AlertEndpoint) != nil {
+		return errors.New("konfigurasi alert tidak valid")
+	}
 	storeCtx, cancelStore := context.WithTimeout(ctx, 45*time.Second)
 	waStore, err := whatsapp.Open(storeCtx, dbURL.String())
 	cancelStore()
@@ -59,7 +70,15 @@ func run(logger *slog.Logger) error {
 		return errors.New("gagal menyiapkan penyimpanan sesi WhatsApp")
 	}
 	defer waStore.Close()
-	chats := &chat.Store{DB: db}
+	mediaKey := sha256.Sum256([]byte("owafs-media-v1:" + cfg.Password))
+	key := mediaKey[:]
+	if cfg.MediaKey != "" {
+		key, err = base64.StdEncoding.DecodeString(cfg.MediaKey)
+		if err != nil || len(key) != 32 {
+			return errors.New("konfigurasi kunci media tidak valid")
+		}
+	}
+	chats := &chat.Store{DB: db, MediaKey: key}
 	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger, whatsapp.Handlers{Message: func(scope whatsapp.SessionScope, event *events.Message) {
 		ingest, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -78,6 +97,13 @@ func run(logger *slog.Logger) error {
 	}
 	defer sessions.Close()
 	var queueWorkers sync.WaitGroup
+	queueWorkers.Add(1)
+	go func() { defer queueWorkers.Done(); monitor.Run(ctx, db, cfg.AlertEndpoint, logger) }()
+	queueWorkers.Add(1)
+	go func() {
+		defer queueWorkers.Done()
+		chats.RunRetention(ctx, func(code string) { logger.Warn(code) })
+	}()
 	queueWorkers.Add(1)
 	go func() {
 		defer queueWorkers.Done()
@@ -129,8 +155,12 @@ func run(logger *slog.Logger) error {
 		}
 		return waStore.Check(ctx)
 	}
+	mux := http.NewServeMux()
+	mux.Handle("/admin", adminPanel)
+	mux.Handle("/admin/", adminPanel)
+	mux.Handle("/", httpapi.NewWithChat(logger, check, db, pairings, sessions, chats))
 	srv := &http.Server{
-		Handler:           httpapi.New(logger, check, db, pairings, sessions),
+		Handler:           mux,
 		ReadTimeout:       8 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,
