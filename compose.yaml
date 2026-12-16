@@ -1,0 +1,42 @@
+name: owafs-gateway
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: owafs
+      POSTGRES_USER: owafs_admin
+      POSTGRES_PASSWORD: ${OWAFS_DB_PASSWORD:?Set OWAFS_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${OWAFS_DB_PORT:-15432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "owafs_admin", "-d", "owafs"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: flyway/flyway:11-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/owafs
+      FLYWAY_USER: owafs_admin
+      FLYWAY_PASSWORD: ${OWAFS_DB_PASSWORD:?Set OWAFS_DB_PASSWORD in .env}
+      FLYWAY_CLEAN_DISABLED: "true"
+      FLYWAY_LOCATIONS: filesystem:/migrations
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+    volumes:
+      - type: bind
+        source: ./db/migrations
+        target: /migrations
+        read_only: true
+        bind:
+          create_host_path: false
+    command: migrate
+
+volumes:
+  postgres_data:
