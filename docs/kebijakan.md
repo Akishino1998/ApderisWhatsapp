@@ -4,7 +4,7 @@
 
 ## Keputusan Q73–Q75
 
-Data layanan pelanggan disimpan di APDERIS sesuai [ADR 0006](adr/0006-layanan-pelanggan-apderis.md). Rincian tabel, nama izin, serta contoh perhitungan di dokumen teknis masih berupa usulan. Tahap saat ini terbatas pada dokumentasi dan peninjauan.
+Data layanan pelanggan disimpan di APDERIS sesuai [ADR 0006](adr/0006-layanan-pelanggan-apderis.md). Rincian tabel, nama izin, serta contoh perhitungan di dokumen teknis masih berupa usulan. Q75 mencakup dokumentasi dan peninjauan sebelum [Tahap 1A](../README.md).
 
 | Keputusan Q74 | Default yang disetujui | Contoh |
 |---|---|---|

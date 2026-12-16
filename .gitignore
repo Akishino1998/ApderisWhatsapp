@@ -1,0 +1,17 @@
+# Local toolchain and build output
+/.tools/
+/bin/
+/gateway
+/gateway.exe
+*.test
+*.test.exe
+coverage.out
+
+# Local environment and runtime data
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.log
+/data/

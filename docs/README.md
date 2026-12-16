@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-**Tahap Q75 — dokumentasi teknis sebelum coding.** Keputusan Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Belum ada implementasi, deployment, atau hasil benchmark.
+**Tahap 1A — fondasi lokal.** [Panduan menjalankan proyek](../README.md) mencakup modul Go dan konfigurasi lokal. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. Belum ada server HTTP, deployment, atau hasil benchmark.
 
 ## Urutan review
 
