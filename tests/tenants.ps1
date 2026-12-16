@@ -163,6 +163,14 @@ try {
     $headers['X-API-Key'] = $b
     $cross = Invoke-WebRequest $replayUrl -Method Post -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
     Assert-Result ($cross.StatusCode -eq 404) 'Cross-application reservation accepted'
+    $pairUrl = "$replayUrl/$($created.account_id)/pairings"
+    $pairHeaders = @{'X-API-Key'=$a; 'Idempotency-Key'='pairing-test'}
+    $badPair = Invoke-WebRequest $pairUrl -Method Post -Headers $pairHeaders -ContentType 'application/json' -Body '{"requested_by":"test-user","method":"code","phone":"invalid"}' -SkipHttpErrorCheck
+    Assert-Result ($badPair.StatusCode -eq 422) 'Invalid pairing phone accepted'
+    $wrongActor = Invoke-WebRequest $pairUrl -Method Post -Headers $pairHeaders -ContentType 'application/json' -Body '{"requested_by":"other","method":"qr"}' -SkipHttpErrorCheck
+    Assert-Result ($wrongActor.StatusCode -eq 404) 'Wrong pairing actor accepted'
+    $missingPair = Invoke-WebRequest "$pairUrl/unknown" -Headers @{'X-API-Key'=$a;'X-Requested-By'='test-user'} -SkipHttpErrorCheck
+    Assert-Result ($missingPair.StatusCode -eq 404) 'Unknown pairing accepted'
 
     $names = 'OWAFS_TEST_DB_ADDRESS','OWAFS_TEST_APP_A','OWAFS_TEST_APP_B','PATH'
     $testEnv = @{}

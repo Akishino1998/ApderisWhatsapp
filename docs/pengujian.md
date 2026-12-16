@@ -63,3 +63,7 @@ Skrip integrasi mengirim delapan permintaan serentak untuk satu slot dan menghar
 ## Verifikasi sesi Tahap 2C
 
 [Tes penyimpanan sesi](../internal/whatsapp/store_integration_test.go) menyimpan perangkat sintetis, menghubungkannya ke akun, menutup lalu membuka kembali penyimpanan, dan memeriksa kunci perangkat serta penolakan akses lintas aplikasi. Jalankan melalui `./tests/foundation.ps1` untuk menyiapkan database terisolasi. Tes ini tidak membuka koneksi WhatsApp.
+
+## Verifikasi pairing Tahap 2D
+
+[Tes pairing](../internal/whatsapp/pairing_test.go) memeriksa status, pengulangan, batas satu pairing per akun, isolasi peminta, dan kedaluwarsa dengan adapter sintetis. Uji integrasi HTTP memeriksa penolakan nomor tidak valid, peminta berbeda, dan ID pairing yang tidak dikenal. Pengujian QR dan kode pada WhatsApp nyata memerlukan nomor staging khusus.

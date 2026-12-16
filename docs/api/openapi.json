@@ -1072,6 +1072,155 @@
           }
         }
       }
+    },
+    "/tenants/{tenant}/accounts/{account}/pairings": {
+      "post": {
+        "operationId": "startBackendPairing",
+        "summary": "Mulai pairing melalui backend",
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackendPairInput"
+              },
+              "example": {
+                "requested_by": "user-22",
+                "method": "qr"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Pairing dimulai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendPairStart"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenant}/accounts/{account}/pairings/{pairing}": {
+      "get": {
+        "operationId": "getBackendPairing",
+        "summary": "Baca status pairing melalui backend",
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pairing",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Requested-By",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status pairing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackendPairStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1198,10 +1347,10 @@
           "state": {
             "type": "string",
             "minLength": 1
-            },
-            "reserved_until": {
-              "type": "string",
-              "format": "date-time"
+          },
+          "reserved_until": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -1591,6 +1740,118 @@
         "required": [
           "items",
           "has_more"
+        ],
+        "additionalProperties": false
+      },
+      "BackendPairInput": {
+        "type": "object",
+        "properties": {
+          "requested_by": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "qr",
+              "code"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{1,14}$"
+          }
+        },
+        "required": [
+          "requested_by",
+          "method"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "properties": {
+              "method": {
+                "enum": [
+                  "qr"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "phone"
+              ]
+            }
+          },
+          {
+            "properties": {
+              "method": {
+                "enum": [
+                  "code"
+                ]
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "BackendPairStart": {
+        "type": "object",
+        "properties": {
+          "pairing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "pairing_id",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "BackendPairStatus": {
+        "type": "object",
+        "properties": {
+          "pairing_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "qr",
+              "code",
+              "completed",
+              "failed",
+              "expired"
+            ]
+          },
+          "qr": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "code_expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "pairing_id",
+          "expires_at",
+          "state"
         ],
         "additionalProperties": false
       }

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"whatsapp.apderis.com/gateway/internal/account"
 	"whatsapp.apderis.com/gateway/internal/storage"
+	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
 
 type tenant struct {
@@ -28,6 +29,7 @@ type tenant struct {
 }
 
 type tenantAction func(*http.Request, *storage.Queries, pgtype.UUID) (any, error)
+type acceptedResponse struct{ Value any }
 
 var (
 	errKey      = errors.New("invalid_api_key")
@@ -68,6 +70,8 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 		case err == nil:
 			if created, ok := result.(createdResponse); ok {
 				writeJSON(w, http.StatusCreated, created.Value)
+			} else if accepted, ok := result.(acceptedResponse); ok {
+				writeJSON(w, http.StatusAccepted, accepted.Value)
 			} else {
 				writeJSON(w, http.StatusOK, result)
 			}
@@ -79,6 +83,14 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 			fail(409, errConflict.Error())
 		case errors.Is(err, account.ErrQuota), errors.Is(err, account.ErrRequestConflict), errors.Is(err, account.ErrExpired):
 			fail(http.StatusConflict, err.Error())
+		case errors.Is(err, whatsapp.ErrPairInput):
+			fail(http.StatusUnprocessableEntity, err.Error())
+		case errors.Is(err, whatsapp.ErrPairNotFound):
+			fail(http.StatusNotFound, err.Error())
+		case errors.Is(err, whatsapp.ErrPairConflict):
+			fail(http.StatusConflict, err.Error())
+		case errors.Is(err, whatsapp.ErrPairBusy):
+			fail(http.StatusServiceUnavailable, err.Error())
 		case errors.Is(err, pgx.ErrNoRows):
 			fail(404, "tenant_not_found")
 		default:

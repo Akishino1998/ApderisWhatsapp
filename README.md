@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-Tahap 2C menambahkan whatsmeow dan penyimpanan sesi PostgreSQL. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Pairing, koneksi WhatsApp dan pengiriman pesan menyusul.
+Tahap 2D menyediakan pairing WhatsApp melalui backend dengan QR atau kode telepon. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Penyambungan ulang dan pengiriman pesan menyusul.
 
 ## Penyimpanan sesi WhatsApp
 
@@ -8,9 +8,17 @@ Migrasi V5 membuat skema `whatsmeow` dan tabel penghubung akun di `gateway`. Saa
 
 Kunci sesi disimpan oleh whatsmeow di PostgreSQL. Cadangkan database secara terenkripsi dan batasi akses ke database serta cadangannya. Jangan menyalin isi tabel sesi ke log. Saat memperbarui versi whatsmeow, cadangkan database sebelum memulai gateway dengan versi baru.
 
-Gateway memuat klien melalui relasi aplikasi, tenant dan akun aktif. Tahap ini belum membuka koneksi atau menghasilkan QR. Pengujian memakai perangkat sintetis tanpa menghubungi WhatsApp.
+Gateway memuat klien melalui relasi aplikasi, tenant dan akun aktif. Pengujian otomatis memakai perangkat sintetis tanpa menghubungi WhatsApp.
 
 Gateway memerlukan PostgreSQL saat mulai untuk menyiapkan skema whatsmeow. Jika penyiapan gagal, gateway berhenti. Setelah berjalan, pemeriksaan kesiapan juga memeriksa akses ke tabel sesi. Alur pairing berikutnya perlu menangani perangkat yang sudah tersimpan jika pengaitan ke akun gagal.
+
+## Pairing melalui backend
+
+Backend APDERIS memeriksa akses toko dan izin pengelola WhatsApp sebelum meminta reservasi atau pairing. API key tetap di server. Setelah reservasi dibuat, kirim POST ke `/v1/tenants/{tenant}/accounts/{account}/pairings` dengan header `X-API-Key` dan `Idempotency-Key`. Badan JSON memuat `requested_by` dan `method` bernilai `qr` atau `code`. Untuk `code`, sertakan `phone` dalam format E.164, misalnya `+12025550123`.
+
+Respons 202 memuat `pairing_id` dan `expires_at`. Baca `/v1/tenants/{tenant}/accounts/{account}/pairings/{pairing_id}` dengan header API key dan `X-Requested-By` yang sama. Status `qr` memuat data mentah untuk dirender sebagai QR, sedangkan `code` memuat kode tautan. Tampilkan hanya kepada peminta yang berizin. Jangan simpan atau catat nilai tersebut. Status akhir berupa `completed`, `failed` atau `expired`.
+
+Pairing berlaku paling lama 150 detik dan tidak melampaui masa reservasi. Pengulangan dengan kunci yang sama memakai sesi pairing yang sama selama reservasi masih menunggu. Pairing berjalan di memori satu gateway. Setelah restart, buat pairing baru jika reservasi masih berlaku. Endpoint browser dengan JWT dan WebSocket dijadwalkan pada Tahap 3. Pengujian dengan nomor WhatsApp nyata masih memerlukan nomor uji khusus.
 
 ## Database lokal
 

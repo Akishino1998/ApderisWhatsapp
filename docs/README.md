@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-**Tahap 2C — penyimpanan sesi WhatsApp.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, whatsmeow dan pengujian otomatis. Reservasi dan kuota sudah tersedia. Pairing WhatsApp menyusul. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Belum ada deployment atau hasil benchmark.
+**Tahap 2D — pairing melalui backend.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, whatsmeow dan pengujian otomatis. Reservasi, kuota dan alur pairing QR atau kode tersedia melalui backend. Pairing browser dan pengujian nomor nyata menyusul. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Belum ada deployment atau hasil benchmark.
 
 ## Urutan review
 

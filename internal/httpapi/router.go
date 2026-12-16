@@ -11,9 +11,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
 
-func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool) http.Handler {
+func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, pairings *whatsapp.Pairings) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -42,6 +43,8 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool) 
 	r.Get("/v1/tenants/{tenant}", authenticated(db, getTenant))
 	r.Put("/v1/tenants/{tenant}/entitlements", authenticated(db, setEntitlement))
 	r.Post("/v1/tenants/{tenant}/accounts", authenticated(db, reserveAccount))
+	r.Post("/v1/tenants/{tenant}/accounts/{account}/pairings", authenticated(db, startPairing(pairings)))
+	r.Get("/v1/tenants/{tenant}/accounts/{account}/pairings/{pairing}", authenticated(db, getPairing(pairings)))
 	return r
 }
 

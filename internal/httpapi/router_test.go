@@ -24,7 +24,7 @@ func TestProbes(t *testing.T) {
 			t.Error("missing deadline")
 		}
 		return failure
-	}, nil)
+	}, nil, nil)
 	for _, tc := range []struct {
 		path         string
 		code, checks int
@@ -61,7 +61,7 @@ func TestProbes(t *testing.T) {
 
 func TestUnmatchedPathIsNotLogged(t *testing.T) {
 	var logs bytes.Buffer
-	handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil)
+	handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil, nil)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/secret-number", nil))
 	if w.Code != 404 || strings.Contains(logs.String(), "secret-number") {
@@ -72,7 +72,7 @@ func TestUnmatchedPathIsNotLogged(t *testing.T) {
 func TestTenantRejectsMissingOrAmbiguousKeyBeforeDatabaseAccess(t *testing.T) {
 	for _, keys := range [][]string{nil, {""}, {"first", "second"}} {
 		var logs bytes.Buffer
-		handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil)
+		handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil, nil)
 		req := httptest.NewRequest(http.MethodPut, "/v1/tenants/by-external-id/private-id", nil)
 		for _, key := range keys {
 			req.Header.Add("X-API-Key", key)

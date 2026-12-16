@@ -300,6 +300,48 @@
         ],
         "url": "{{baseUrl}}/realtime/tickets"
       }
+    },
+    {
+      "name": "Mulai pairing melalui backend",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{pairingKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/{{tenant}}/accounts/{{account}}/pairings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requested_by\":\"user-22\",\"method\":\"qr\"}"
+        }
+      }
+    },
+    {
+      "name": "Baca pairing melalui backend",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          },
+          {
+            "key": "X-Requested-By",
+            "value": "user-22"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/{{tenant}}/accounts/{{account}}/pairings/{{pairing}}"
+      }
     }
   ],
   "variable": [
@@ -337,6 +379,14 @@
     },
     {
       "key": "jwt",
+      "value": ""
+    },
+    {
+      "key": "pairing",
+      "value": "00000000-0000-4000-8000-000000000006"
+    },
+    {
+      "key": "pairingKey",
       "value": ""
     }
   ]

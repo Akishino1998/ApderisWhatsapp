@@ -55,6 +55,8 @@ func run(logger *slog.Logger) error {
 		return errors.New("gagal menyiapkan penyimpanan sesi WhatsApp")
 	}
 	defer waStore.Close()
+	pairings := whatsapp.NewPairings(ctx, waStore, db)
+	defer pairings.Close()
 
 	check := func(ctx context.Context) error {
 		var allowed bool
@@ -79,7 +81,7 @@ func run(logger *slog.Logger) error {
 		return waStore.Check(ctx)
 	}
 	srv := &http.Server{
-		Handler:           httpapi.New(logger, check, db),
+		Handler:           httpapi.New(logger, check, db, pairings),
 		ReadTimeout:       8 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,

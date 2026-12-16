@@ -48,6 +48,14 @@ Respons 201 memuat `account_id`, `tenant_id`, `state` bernilai `reserved` dan `r
 
 Reservasi dan akun aktif memakai slot. Akun aktif yang terputus tetap memakai slot. Saat kuota turun, reservasi baru memakai batas efektif terbaru. Pengarsipan akun lama setelah tenggat menyusul. Nomor hanya dapat diaktifkan oleh adapter WhatsApp yang telah memverifikasi identitas nomor. Nomor aktif yang sudah terikat ditolak, termasuk jika koneksinya terputus.
 
+### Pairing melalui backend Tahap 2D
+
+Gunakan `POST /tenants/{tenant}/accounts/{account}/pairings` dengan API key, `Idempotency-Key`, dan badan seperti `{"requested_by":"user-22","method":"qr"}`. Untuk metode `code`, tambahkan `phone` dalam format E.164. Peminta harus sama dengan pemilik reservasi. Backend memeriksa izin pengguna sebelum memanggil gateway.
+
+Respons 202 memuat `pairing_id` dan `expires_at`. Gunakan GET pada rute yang sama ditambah `/{pairing_id}`, dengan API key dan `X-Requested-By`. Status `qr` memuat data QR mentah yang berubah sesuai `code_expires_at`. Status `code` memuat kode tautan. Keduanya bersifat rahasia. Status akhir menghapus nilai tersebut. Pairing yang gagal atau kedaluwarsa dapat dimulai lagi dengan kunci baru selama reservasi berlaku.
+
+Gateway mengaitkan perangkat yang berhasil dipasangkan ke akun setelah memeriksa nomor dari hasil whatsmeow dan batas kuota. Gateway menutup koneksi pairing setelah selesai. Penyambungan kembali dan pengelolaan koneksi aktif menyusul pada Tahap 2E. Rute browser dengan JWT dan pengiriman status melalui WebSocket masih dijadwalkan untuk Tahap 3.
+
 ### Contoh kirim chat manual
 
 Gunakan `Authorization: Bearer <jwt>` dan `Idempotency-Key` unik per tindakan. Identitas pengirim berasal dari token. Contoh badan permintaan berikut mengacu pada percakapan yang sudah ada.
