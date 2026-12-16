@@ -1,13 +1,13 @@
 # OWAFS WhatsApp Gateway
 
-**Tahap 1C — server HTTP lokal.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, pemeriksaan kesehatan dan log JSON. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. API bisnis masih berupa draf. Belum ada deployment atau hasil benchmark.
+**Tahap 1D — aplikasi dan tenant.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, pemeriksaan kesehatan dan log JSON. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. Dua operasi tenant sudah tersedia. Operasi lain masih berupa draf. Belum ada deployment atau hasil benchmark.
 
 ## Urutan review
 
 1. [Rancangan produk](rancangan.md) dan [glosarium](../CONTEXT.md) menjelaskan fitur dan batas akses.
 2. [Blueprint](blueprint.md) memetakan ERD, modul, dan milestone. [Kebijakan](kebijakan.md) membedakan keputusan yang disetujui dari usulan penanganan kasus khusus.
 3. [Integrasi APDERISv2](integrasi.md) memuat pemetaan ke kode lama, tabel layanan pelanggan, alur event dan perhitungan respons.
-4. [Kontrak](kontrak.md) memuat REST, WebSocket dan webhook. [OpenAPI 3.0.3](api/openapi.json) dan [Postman Collection](api/owafs.postman_collection.json) mencakup 16 operasi HTTP inti.
+4. [Kontrak](kontrak.md) memuat REST, WebSocket dan webhook. [OpenAPI 3.0.3](api/openapi.json) dan [Postman Collection](api/owafs.postman_collection.json) mencakup 17 operasi HTTP inti.
 5. [Skenario penerimaan](pengujian.md) dan [target operasional](operasional.md) menentukan bukti yang diperlukan sebelum rilis.
 
 ## Batas draf API

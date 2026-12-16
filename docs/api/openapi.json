@@ -27,7 +27,8 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 255
             }
           }
         ],
@@ -62,6 +63,50 @@
               },
               "example": {
                 "name": "Toko Uji"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenant}": {
+      "get": {
+        "operationId": "getTenant",
+        "summary": "Ambil toko",
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ambil toko",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tenant"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -1056,7 +1101,8 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 255
           }
         },
         "required": [
@@ -1073,11 +1119,13 @@
           },
           "external_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 255
           },
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 255
           }
         },
         "required": [

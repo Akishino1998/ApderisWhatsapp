@@ -1,0 +1,116 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/storage"
+)
+
+type tenant struct {
+	ID         pgtype.UUID `json:"tenant_id"`
+	ExternalID string      `json:"external_id"`
+	Name       string      `json:"name"`
+}
+
+type tenantAction func(*http.Request, *storage.Queries, pgtype.UUID) (tenant, error)
+
+var (
+	errKey   = errors.New("invalid_api_key")
+	errInput = errors.New("invalid_request")
+)
+
+func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		fail := func(code int, reason string) {
+			writeJSON(w, code, map[string]string{"code": reason, "request_id": w.Header().Get("X-Request-ID")})
+		}
+		keys := r.Header.Values("X-API-Key")
+		if len(keys) != 1 || keys[0] == "" {
+			fail(401, errKey.Error())
+			return
+		}
+		hash := sha256.Sum256([]byte(keys[0]))
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		var result tenant
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			q := storage.New(tx)
+			app, err := q.Authenticate(ctx, hash[:])
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errKey
+			}
+			if err != nil {
+				return err
+			}
+			if err := q.SetScope(ctx, app.String()); err != nil {
+				return err
+			}
+			result, err = action(r.WithContext(ctx), q, app)
+			return err
+		})
+		switch {
+		case err == nil:
+			writeJSON(w, 200, result)
+		case errors.Is(err, errKey):
+			fail(401, errKey.Error())
+		case errors.Is(err, errInput):
+			fail(422, errInput.Error())
+		case errors.Is(err, pgx.ErrNoRows):
+			fail(404, "tenant_not_found")
+		default:
+			fail(503, "database_unavailable")
+		}
+	}
+}
+
+func getTenant(r *http.Request, q *storage.Queries, app pgtype.UUID) (tenant, error) {
+	var id pgtype.UUID
+	if id.Scan(chi.URLParam(r, "tenant")) != nil {
+		return tenant{}, errInput
+	}
+	row, err := q.GetTenant(r.Context(), storage.GetTenantParams{ApplicationID: app, ID: id})
+	return tenant{row.ID, row.ExternalID, row.Name}, err
+}
+
+func validText(s string) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= 255 && strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0)
+}
+
+func upsertTenant(r *http.Request, q *storage.Queries, app pgtype.UUID) (tenant, error) {
+	external := chi.URLParam(r, "external_id")
+	// Chi routes on RawPath when the client escapes a path segment.
+	if r.URL.RawPath != "" {
+		decoded, err := url.PathUnescape(external)
+		if err != nil {
+			return tenant{}, errInput
+		}
+		external = decoded
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || !validText(external) {
+		return tenant{}, errInput
+	}
+	var input map[string]string
+	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8192))
+	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || len(input) != 1 || !validText(input["name"]) {
+		return tenant{}, errInput
+	}
+	row, err := q.UpsertTenant(r.Context(), storage.UpsertTenantParams{
+		ApplicationID: app, ExternalID: external, Name: input["name"],
+	})
+	return tenant{row.ID, row.ExternalID, row.Name}, err
+}

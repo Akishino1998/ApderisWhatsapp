@@ -9,6 +9,7 @@ Basis gateway `https://whatsapp.apderis.com/v1`. ID internal memakai UUID. Semua
 | Metode dan rute | Akses | Hasil |
 |---|---|---|
 | PUT /tenants/by-external-id/{external_id} | Backend | Buat atau perbarui toko, kembalikan UUID tenant |
+| GET /tenants/{tenant} | Backend | Baca satu toko berdasarkan UUID dalam aplikasi peminta |
 | PUT /tenants/{tenant}/entitlements | Backend | Terapkan versi paket yang lebih baru beserta batas dan tanggal efektif |
 | POST /tenants/{tenant}/accounts | Backend | Reservasi slot akun setelah pemeriksaan izin pemilik atau pengelola |
 | POST /tenants/{tenant}/revocations | Backend | Naikkan versi minimal izin pengguna untuk lingkup yang dicabut |
@@ -24,6 +25,12 @@ Basis gateway `https://whatsapp.apderis.com/v1`. ID internal memakai UUID. Semua
 | GET /accounts/{account}/search | Pengguna | Cari dalam data yang dapat diakses, dengan cursor dan filter |
 | GET /accounts/{account}/changes | Pengguna | Sinkronisasi event setelah cursor terakhir |
 | POST /realtime/tickets | Pengguna | Terbitkan tiket sekali pakai dengan lingkup JWT saat ini |
+
+### Operasi tenant Tahap 1D
+
+Gunakan satu header `X-API-Key` dari backend. PUT menerima badan JSON hingga 8192 byte dengan satu properti `name`. Nama dan ID eksternal berupa teks 1–255 karakter dan tidak boleh hanya berisi spasi. ID eksternal dipertahankan sebagai teks, termasuk nol di depan. Gunakan encoding URL untuk satu segmen path.
+
+Kedua operasi mengembalikan HTTP 200 dengan `tenant_id`, `external_id` dan `name`. PUT untuk pasangan aplikasi dan ID eksternal yang sama memperbarui nama dan mempertahankan UUID. Kesalahan memuat `code` serta `request_id` yang sesuai dengan header respons `X-Request-ID`. Kunci hilang, salah atau nonaktif menghasilkan 401, UUID di luar aplikasi atau tidak ditemukan menghasilkan 404, input tidak valid menghasilkan 422, dan kegagalan database menghasilkan 503.
 
 ### Contoh kirim chat manual
 

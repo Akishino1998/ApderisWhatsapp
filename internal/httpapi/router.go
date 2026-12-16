@@ -10,9 +10,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func New(log *slog.Logger, check func(context.Context) error) http.Handler {
+func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -37,12 +38,18 @@ func New(log *slog.Logger, check func(context.Context) error) http.Handler {
 		}
 		status(w, http.StatusOK, "ready")
 	})
+	r.Put("/v1/tenants/by-external-id/{external_id}", authenticated(db, upsertTenant))
+	r.Get("/v1/tenants/{tenant}", authenticated(db, getTenant))
 	return r
 }
 
 func status(w http.ResponseWriter, code int, value string) {
+	writeJSON(w, code, map[string]string{"status": value})
+}
+
+func writeJSON(w http.ResponseWriter, code int, value any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]string{"status": value})
+	json.NewEncoder(w).Encode(value)
 }

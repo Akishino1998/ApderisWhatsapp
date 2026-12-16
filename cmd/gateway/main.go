@@ -49,7 +49,13 @@ func run(logger *slog.Logger) error {
 
 	check := func(ctx context.Context) error {
 		var allowed bool
-		err := db.QueryRow(ctx, "SELECT has_schema_privilege(current_user, 'gateway', 'USAGE')").Scan(&allowed)
+		err := db.QueryRow(ctx, `SELECT has_schema_privilege(current_user, 'gateway', 'USAGE')
+			AND has_column_privilege('gateway.applications','key_hash','SELECT')
+			AND has_table_privilege('gateway.tenants','SELECT')
+			AND has_column_privilege('gateway.tenants','name','UPDATE')
+			AND has_column_privilege('gateway.tenants','application_id','INSERT')
+			AND has_column_privilege('gateway.tenants','external_id','INSERT')
+			AND has_column_privilege('gateway.tenants','name','INSERT')`).Scan(&allowed)
 		if err != nil {
 			return err
 		}
@@ -59,7 +65,8 @@ func run(logger *slog.Logger) error {
 		return nil
 	}
 	srv := &http.Server{
-		Handler:           httpapi.New(logger, check),
+		Handler:           httpapi.New(logger, check, db),
+		ReadTimeout:       8 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       60 * time.Second,

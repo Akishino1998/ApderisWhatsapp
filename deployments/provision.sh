@@ -7,6 +7,9 @@ SELECT 'CREATE ROLE owafs_app LOGIN'
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'owafs_app')
 \gexec
 GRANT USAGE ON SCHEMA gateway TO owafs_app;
+GRANT SELECT (id, key_hash, enabled) ON gateway.applications TO owafs_app;
+GRANT SELECT, INSERT (application_id, external_id, name), UPDATE (name)
+    ON gateway.tenants TO owafs_app;
 SQL
 
 # psql hashes the password on the client. Never pass it as a command argument.

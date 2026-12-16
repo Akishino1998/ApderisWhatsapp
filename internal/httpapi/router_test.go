@@ -24,7 +24,7 @@ func TestProbes(t *testing.T) {
 			t.Error("missing deadline")
 		}
 		return failure
-	})
+	}, nil)
 	for _, tc := range []struct {
 		path         string
 		code, checks int
@@ -61,10 +61,34 @@ func TestProbes(t *testing.T) {
 
 func TestUnmatchedPathIsNotLogged(t *testing.T) {
 	var logs bytes.Buffer
-	handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil)
+	handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest("GET", "/secret-number", nil))
 	if w.Code != 404 || strings.Contains(logs.String(), "secret-number") {
 		t.Fatal(w.Code, logs.String())
+	}
+}
+
+func TestTenantRejectsMissingOrAmbiguousKeyBeforeDatabaseAccess(t *testing.T) {
+	for _, keys := range [][]string{nil, {""}, {"first", "second"}} {
+		var logs bytes.Buffer
+		handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil)
+		req := httptest.NewRequest(http.MethodPut, "/v1/tenants/by-external-id/private-id", nil)
+		for _, key := range keys {
+			req.Header.Add("X-API-Key", key)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		var problem struct {
+			Code string
+			ID   string `json:"request_id"`
+		}
+		if w.Code != http.StatusUnauthorized || json.Unmarshal(w.Body.Bytes(), &problem) != nil ||
+			problem.Code != "invalid_api_key" || problem.ID == "" || problem.ID != w.Header().Get("X-Request-ID") {
+			t.Fatalf("unexpected auth response: %d %s", w.Code, w.Body)
+		}
+		if strings.Contains(logs.String(), "private-id") || strings.Contains(logs.String(), "first") {
+			t.Fatal("tenant or credential leaked to logs")
+		}
 	}
 }

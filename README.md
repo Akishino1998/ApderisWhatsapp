@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-Tahap 1C menyediakan server HTTP Go dengan Chi, log JSON dan pemeriksaan kesehatan. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. API bisnis dan koneksi WhatsApp belum tersedia.
+Tahap 1D menyediakan sinkronisasi dan pembacaan tenant melalui API key per aplikasi. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Akun WhatsApp dan pengiriman pesan belum tersedia.
 
 ## Database lokal
 
@@ -18,7 +18,7 @@ if (!(Test-Path .env)) {
 
 Skrip melewati berkas `.env` yang sudah ada. Jika `OWAFS_DB_PASSWORD` kosong atau belum ada, isi hanya variabel tersebut dengan kata sandi acak dari pengelola kata sandi untuk volume baru. Untuk volume lama gunakan kata sandi saat inisialisasi atau hasil rotasi terakhir.
 
-Jika memakai `.env` Tahap 1B, tambahkan `OWAFS_APP_PASSWORD` dengan kata sandi acak yang berbeda dari `OWAFS_DB_PASSWORD`. Gunakan 64 karakter heksadesimal seperti contoh generator di atas. Layanan `provision` menetapkan kata sandi awal `owafs_app` hanya jika belum ada dan memeriksa login pada setiap eksekusi. Akun ini hanya mendapat hak penggunaan skema `gateway` pada tahap ini.
+Jika memakai `.env` Tahap 1B, tambahkan `OWAFS_APP_PASSWORD` dengan kata sandi acak yang berbeda dari `OWAFS_DB_PASSWORD`. Gunakan 64 karakter heksadesimal seperti contoh generator di atas. Layanan `provision` menetapkan kata sandi awal `owafs_app` hanya jika belum ada dan memeriksa login pada setiap eksekusi. Akun ini dapat membaca kolom autentikasi dan mengelola tenant sesuai lingkup transaksi. Hanya administrator yang mendaftarkan aplikasi.
 
 ## Menjalankan gateway dengan Compose
 
@@ -40,7 +40,7 @@ Database `owafs` tersedia di `127.0.0.1:15432`. Ubah `OWAFS_DB_PORT` di `.env` j
 | `/healthz` | 200 / `ok` | 200 / `ok` |
 | `/readyz` | 200 / `ready` | 503 / `unavailable` |
 
-Kedua endpoint mengembalikan JSON dengan kolom `status`. Kesiapan memerlukan koneksi PostgreSQL dan izin penggunaan skema `gateway` dalam dua detik. Cocokkan `X-Request-ID` pada respons dengan `request_id` di log. Log mencatat pola rute, status HTTP dan durasi dalam milidetik tanpa URL mentah, header, isi permintaan atau detail kesalahan database.
+Kedua endpoint mengembalikan JSON dengan kolom `status`. Kesiapan memerlukan koneksi PostgreSQL dan izin skema serta akses tabel aplikasi dan tenant dalam dua detik. Cocokkan `X-Request-ID` pada respons dengan `request_id` di log. Log mencatat pola rute, status HTTP dan durasi dalam milidetik tanpa URL mentah, header, isi permintaan atau detail kesalahan database.
 
 ### Verifikasi migrasi dan persistensi (M1.1)
 
@@ -54,7 +54,7 @@ docker compose exec postgres psql -U owafs_admin -d owafs -c "SELECT version, su
 docker compose run --rm migrate validate
 ```
 
-Hasil Tahap 1B harus tetap satu baris dengan versi 1, sukses dan skema `gateway`. Tambahkan perubahan berikutnya sebagai berkas baru, misalnya `V2__nama_perubahan.sql`. Pertahankan isi migrasi yang pernah diterapkan agar checksum tetap cocok.
+Hasil Tahap 1D harus tetap dua baris sukses, versi 1 dan 2. V2 membuat tabel aplikasi dan tenant beserta kebijakan isolasi baris. Tambahkan perubahan berikutnya sebagai berkas baru, misalnya `V3__nama_perubahan.sql`. Pertahankan isi migrasi yang pernah diterapkan agar checksum tetap cocok.
 
 Gunakan `docker compose down` untuk menghentikan layanan sambil mempertahankan volume `postgres_data`. Opsi `-v` menghapus data lokal.
 
@@ -85,13 +85,40 @@ Remove-Item Env:OWAFS_PORT
 
 Nilai port kosong menggunakan port bawaan. Nilai selain angka desimal 1–65535 membuat program keluar dengan kode gagal. Go membaca `.env` dari direktori kerja dan mengutamakan variabel proses. Lihat [contoh konfigurasi](.env.example). Go memakai `127.0.0.1` sebagai host HTTP dan PostgreSQL lokal. Compose mengatur `OWAFS_BIND_HOST` dan `OWAFS_DB_HOST` di jaringan container serta hanya membuka port host di loopback. Koneksi PostgreSQL tanpa TLS ini khusus lingkungan lokal.
 
+## Mendaftarkan aplikasi lokal dan sinkronisasi toko
+
+Jalankan dari akar proyek setelah Compose sehat. Pilih nama aplikasi unik dengan 1–64 huruf ASCII, angka, tanda hubung atau garis bawah. Contoh berikut mendaftarkan satu aplikasi lokal. Jalankan baris pendaftaran sekali saja. Simpan hasilnya di pengelola rahasia backend. Database hanya menyimpan hash SHA-256 dan tidak dapat menampilkan ulang kunci.
+
+```powershell
+$appKey = & ./deployments/new-application.ps1 -Name contoh-lokal
+$headers = @{ 'X-API-Key' = $appKey }
+$base = 'http://127.0.0.1:8080/v1/tenants'
+$tenant = Invoke-RestMethod "$base/by-external-id/128" -Method Put -Headers $headers -ContentType 'application/json' -Body '{"name":"Toko Uji"}'
+Invoke-RestMethod "$base/$($tenant.tenant_id)" -Headers $headers
+```
+
+Kunci hanya untuk backend. Jangan memasukkannya ke browser, log, atau koleksi Postman yang disimpan di Git. Untuk menonaktifkan aplikasi contoh, jalankan perintah berikut. Permintaan selanjutnya akan mendapat 401.
+
+```powershell
+docker compose exec postgres psql -U owafs_admin -d owafs -c "UPDATE gateway.applications SET enabled=false WHERE name='contoh-lokal';"
+```
+
+Kueri di `db/queries` memfilter aplikasi. PostgreSQL juga membatasi baris tenant berdasarkan aplikasi yang ditetapkan dalam transaksi. Setelah mengubah skema atau kueri, buat ulang kode `internal/storage` dari PowerShell:
+
+```powershell
+docker run --rm -v "${PWD}:/src" -w /src sqlc/sqlc:1.30.0 generate
+```
+
 ## Verifikasi
 
 ```powershell
 go build -o ./bin/gateway.exe ./cmd/gateway
 go vet ./...
 go test ./...
+./tests/tenants.ps1
 ```
+
+Uji integrasi memakai proyek Compose sementara dengan port 19082 dan 25432, membuat dua aplikasi sintetis, lalu menghapus container dan volume uji miliknya. Uji mencakup autentikasi, pembaruan berulang, isolasi tenant, penonaktifan aplikasi, dan pemeriksaan log.
 
 ## Struktur
 

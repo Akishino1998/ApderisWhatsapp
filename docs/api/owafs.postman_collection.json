@@ -26,6 +26,19 @@
       }
     },
     {
+      "name": "Ambil toko",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/{{tenant}}"
+      }
+    },
+    {
       "name": "Terapkan batas paket",
       "request": {
         "method": "PUT",
