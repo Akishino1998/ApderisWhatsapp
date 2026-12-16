@@ -14,6 +14,8 @@ if (!(Test-Path .env)) {
 }
 ```
 
+Skrip melewati berkas `.env` yang sudah ada. Jika `OWAFS_DB_PASSWORD` kosong atau belum ada, isi hanya variabel tersebut dengan kata sandi acak dari pengelola kata sandi untuk volume baru. Untuk volume lama gunakan kata sandi saat inisialisasi atau hasil rotasi terakhir.
+
 Mulai PostgreSQL dan jalankan migrasi. Perintah kedua menunggu PostgreSQL sehat. Setelah berhasil, Flyway berhenti dengan kode 0.
 
 ```powershell
