@@ -21,6 +21,7 @@ import (
 	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
+	"whatsapp.apderis.com/gateway/internal/webhook"
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
 
@@ -59,18 +60,29 @@ func run(logger *slog.Logger) error {
 	}
 	defer waStore.Close()
 	chats := &chat.Store{DB: db}
-	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger, func(scope whatsapp.SessionScope, event *events.Message) {
+	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger, whatsapp.Handlers{Message: func(scope whatsapp.SessionScope, event *events.Message) {
 		ingest, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		if err := chats.Ingest(ingest, chat.Scope{App: scope.App, Tenant: scope.Tenant, Account: scope.Account}, event); err != nil && ctx.Err() == nil {
 			logger.Warn("message_ingest_failed")
 		}
-	})
+	}, Receipt: func(scope whatsapp.SessionScope, event *events.Receipt) {
+		ingest, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := chats.Receipt(ingest, chat.Scope{App: scope.App, Tenant: scope.Tenant, Account: scope.Account}, event); err != nil && ctx.Err() == nil {
+			logger.Warn("receipt_ingest_failed")
+		}
+	}})
 	if err != nil {
 		return errors.New("gagal memperoleh kepemilikan sesi WhatsApp")
 	}
 	defer sessions.Close()
 	var queueWorkers sync.WaitGroup
+	queueWorkers.Add(1)
+	go func() {
+		defer queueWorkers.Done()
+		webhook.Run(ctx, db, func(code string) { logger.Warn(code) })
+	}()
 	for i := 0; i < 4; i++ {
 		queueWorkers.Add(1)
 		go func() {

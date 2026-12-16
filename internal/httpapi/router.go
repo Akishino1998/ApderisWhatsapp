@@ -74,6 +74,8 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 	r.Put("/v1/tenants/{tenant}/entitlements", authenticated(db, setEntitlement))
 	r.Put("/v1/tenants/{tenant}/account-selection", authenticated(db, selectAccounts))
 	r.Put("/v1/browser-config", authenticated(db, configureBrowser(db)))
+	r.Put("/v1/webhook-config", authenticated(db, configureWebhook(db)))
+	r.Post("/v1/webhook-deliveries/{event}/retry", authenticated(db, retryWebhook(db)))
 	r.Post("/v1/tenants/{tenant}/revocations", authenticated(db, revokeAccess(db)))
 	r.Post("/v1/tenants/{tenant}/accounts", authenticated(db, reserveAccount))
 	r.Get("/v1/tenants/{tenant}/accounts", authenticated(db, listAccounts))

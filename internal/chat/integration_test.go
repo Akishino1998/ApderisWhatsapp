@@ -33,6 +33,7 @@ import (
 	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
 	"whatsapp.apderis.com/gateway/internal/storage"
+	"whatsapp.apderis.com/gateway/internal/webhook"
 )
 
 func sign(t *testing.T, private ed25519.PrivateKey, c access.Claims) string {
@@ -127,6 +128,10 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	endpoint, err := webhook.Configure(ctx, db, app, "http://127.0.0.1:1/webhook")
+	if err != nil || endpoint == "" {
+		t.Fatal("webhook configuration", err)
+	}
 	message, err := s.Queue(ctx, verified, convs[0].ID, "reply", "same-key")
 	if err != nil {
 		t.Fatal(err)
@@ -141,6 +146,15 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	changes, _, err := s.Changes(ctx, verified, cursor)
 	if err != nil || len(changes) < 1 || changes[0].Type != "message.created" {
 		t.Fatal("changes", changes, err)
+	}
+	var deliveries int
+	if err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT count(*) FROM gateway.webhook_deliveries WHERE application_id=$1 AND endpoint_id=$2 AND event_id=$3", app, endpoint, changes[0].ID).Scan(&deliveries)
+	}); err != nil || deliveries != 1 {
+		t.Fatal("missing transactional delivery", deliveries, err)
+	}
+	if _, err = webhook.Configure(ctx, db, app, ""); err != nil {
+		t.Fatal(err)
 	}
 	ticket, err := access.Ticket(ctx, db, verified)
 	if err != nil {
@@ -208,8 +222,19 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	}
 	claims.Version = 2
 	token = sign(t, priv, claims)
-	if _, err = access.Verify(ctx, db, token); err != nil {
+	verified2, err := access.Verify(ctx, db, token)
+	if err != nil {
 		t.Fatal("callback denied valid token", err)
+	}
+	scheduled, err := s.Queue(ctx, verified2, convs[0].ID, "later", "schedule-key", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal("schedule", err)
+	}
+	if err = s.Cancel(ctx, verified2, scheduled); err != nil {
+		t.Fatal("cancel schedule", err)
+	}
+	if err = s.Cancel(ctx, verified2, scheduled); err != nil {
+		t.Fatal("repeat cancellation", err)
 	}
 	allowed.Store(false)
 	if _, err = access.Verify(ctx, db, token); !errors.Is(err, access.ErrDenied) {

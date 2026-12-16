@@ -110,10 +110,20 @@ func Revoke(ctx context.Context, db *pgxpool.Pool, app, tenant pgtype.UUID, user
 }
 
 func Check(ctx context.Context, tx pgx.Tx, c Claims) error {
+	return check(ctx, tx, c, true)
+}
+
+// CheckGrant rechecks a previously verified, stored grant for a scheduled job.
+// Its caller must also require a successful online permission check.
+func CheckGrant(ctx context.Context, tx pgx.Tx, c Claims) error {
+	return check(ctx, tx, c, false)
+}
+
+func check(ctx context.Context, tx pgx.Tx, c Claims, enforceExpiry bool) error {
 	a, t, n, ok := c.IDs()
 	now := time.Now().Unix()
 	if !ok || c.User == "" || len(c.User) > 255 || c.Version < 1 || c.Issuer != "owafs:"+c.App ||
-		c.Audience != "owafs-whatsapp" || c.Issued > now+30 || c.Expires <= now ||
+		c.Audience != "owafs-whatsapp" || c.Issued > now+30 || (enforceExpiry && c.Expires <= now) ||
 		c.Expires <= c.Issued || c.Expires-c.Issued > 300 {
 		return ErrDenied
 	}

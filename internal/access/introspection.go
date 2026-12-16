@@ -16,11 +16,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
 
 var ErrUnavailable = errors.New("access_verification_unavailable")
+
+func HasIntrospection(ctx context.Context, tx pgx.Tx, app pgtype.UUID) bool {
+	var configured bool
+	return tx.QueryRow(ctx, "SELECT introspection_url IS NOT NULL FROM gateway.browser_config WHERE application_id=$1", app).Scan(&configured) == nil && configured
+}
 
 func AllowedOrigin(ctx context.Context, db *pgxpool.Pool, origin string) bool {
 	if !validOrigin(origin) || strings.ContainsAny(origin, "\r\n") {
@@ -64,7 +70,7 @@ func validEndpoint(raw string) bool {
 
 // Introspect checks current application permissions when a callback is configured.
 // The application API-key hash is the shared HMAC key.
-func Introspect(ctx context.Context, db *pgxpool.Pool, c Claims) error {
+func Introspect(ctx context.Context, db *pgxpool.Pool, c Claims, required ...bool) error {
 	a, t, _, ok := c.IDs()
 	if !ok {
 		return ErrDenied
@@ -79,6 +85,9 @@ func Introspect(ctx context.Context, db *pgxpool.Pool, c Claims) error {
 		return ErrUnavailable
 	}
 	if endpoint == nil {
+		if len(required) > 0 && required[0] {
+			return ErrDenied
+		}
 		return nil
 	}
 	if !validEndpoint(*endpoint) {

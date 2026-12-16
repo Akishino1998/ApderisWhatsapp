@@ -61,9 +61,15 @@ type Sessions struct {
 	ready     atomic.Bool
 	once      sync.Once
 	onMessage func(SessionScope, *events.Message)
+	onReceipt func(SessionScope, *events.Receipt)
 }
 
-func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *slog.Logger, handlers ...func(SessionScope, *events.Message)) (*Sessions, error) {
+type Handlers struct {
+	Message func(SessionScope, *events.Message)
+	Receipt func(SessionScope, *events.Receipt)
+}
+
+func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *slog.Logger, handlers ...Handlers) (*Sessions, error) {
 	owner, err := db.Acquire(parent)
 	if err != nil {
 		return nil, err
@@ -78,7 +84,8 @@ func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *
 		workers: make(map[SessionScope]*sessionWorker), done: make(chan struct{})}
 	s.ready.Store(true)
 	if len(handlers) > 0 {
-		s.onMessage = handlers[0]
+		s.onMessage = handlers[0].Message
+		s.onReceipt = handlers[0].Receipt
 	}
 	go s.run()
 	return s, nil
@@ -279,6 +286,10 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 				case *events.Message:
 					if s.onMessage != nil {
 						s.onMessage(scope, event.(*events.Message))
+					}
+				case *events.Receipt:
+					if s.onReceipt != nil {
+						s.onReceipt(scope, event.(*events.Receipt))
 					}
 				case *events.LoggedOut, *events.StreamReplaced, *events.ConnectFailure:
 					select {

@@ -40,7 +40,31 @@ func (s *Store) user(ctx context.Context, c access.Claims, fn func(pgx.Tx, Scope
 
 // emit serializes event sequence allocation with the business transaction.
 func emit(ctx context.Context, tx pgx.Tx, scope Scope, group bool, kind string, data any) error {
-	raw, err := json.Marshal(data)
+	fields := map[string]any{}
+	switch v := data.(type) {
+	case map[string]any:
+		for k, value := range v {
+			fields[k] = value
+		}
+	case map[string]string:
+		for k, value := range v {
+			fields[k] = value
+		}
+	}
+	if id, ok := fields["message_id"].(string); ok {
+		var revision int64
+		var source, direction string
+		var actor *string
+		var at time.Time
+		if err := tx.QueryRow(ctx, "SELECT revision,source,direction,actor_ref,business_at FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", scope.App, scope.Tenant, scope.Account, id).Scan(&revision, &source, &direction, &actor, &at); err != nil {
+			return err
+		}
+		fields["revision"], fields["source"], fields["direction"], fields["business_at"], fields["is_history"] = revision, source, direction, at, false
+		if actor != nil {
+			fields["actor_ref"] = *actor
+		}
+	}
+	raw, err := json.Marshal(fields)
 	if err != nil {
 		return err
 	}
@@ -49,7 +73,12 @@ func emit(ctx context.Context, tx pgx.Tx, scope Scope, group bool, kind string, 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "INSERT INTO gateway.chat_events(application_id,tenant_id,account_id,seq,event_type,is_group,data) VALUES($1,$2,$3,$4,$5,$6,$7)", scope.App, scope.Tenant, scope.Account, seq, kind, group, raw)
+	var event string
+	err = tx.QueryRow(ctx, "INSERT INTO gateway.chat_events(application_id,tenant_id,account_id,seq,event_type,is_group,data) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text", scope.App, scope.Tenant, scope.Account, seq, kind, group, raw).Scan(&event)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO gateway.webhook_deliveries(application_id,endpoint_id,event_id) SELECT application_id,id,$2 FROM gateway.webhook_endpoints WHERE application_id=$1 AND enabled", scope.App, event)
 	return err
 }
 
@@ -93,7 +122,7 @@ func (s *Store) Ingest(ctx context.Context, scope Scope, e *events.Message) erro
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A matching outgoing echo can resolve a previously uncertain send.
 			if direction == "outbound" {
-				err = tx.QueryRow(ctx, "UPDATE gateway.messages SET status='sent' WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND wa_id=$5 AND sender_ref='self' AND status IN ('sending','unknown') RETURNING id::text", scope.App, scope.Tenant, scope.Account, conv, string(e.Info.ID)).Scan(&message)
+				err = tx.QueryRow(ctx, "UPDATE gateway.messages SET status='sent',revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND wa_id=$5 AND sender_ref='self' AND status IN ('sending','unknown') RETURNING id::text", scope.App, scope.Tenant, scope.Account, conv, string(e.Info.ID)).Scan(&message)
 				if err == nil {
 					return emit(ctx, tx, scope, e.Info.IsGroup, "message.status", map[string]any{"conversation_id": conv, "message_id": message, "status": "sent"})
 				}
@@ -180,7 +209,7 @@ func (s *Store) History(ctx context.Context, c access.Claims, conv string, befor
 	return out, err
 }
 
-func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key string) (string, error) {
+func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key string, schedule ...time.Time) (string, error) {
 	if !c.Has("whatsapp.send") || !c.Has("whatsapp.view") {
 		return "", access.ErrDenied
 	}
@@ -193,7 +222,14 @@ func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key stri
 		}
 	}
 	kh := sha256.Sum256([]byte(key))
-	ph := sha256.Sum256([]byte(conv + "\x00" + body))
+	var sendAt *time.Time
+	payload := conv + "\x00" + body
+	if len(schedule) > 0 && !schedule[0].IsZero() {
+		at := schedule[0].UTC().Truncate(time.Microsecond)
+		sendAt = &at
+		payload += "\x00" + at.Format(time.RFC3339Nano)
+	}
+	ph := sha256.Sum256([]byte(payload))
 	auth, err := json.Marshal(c)
 	if err != nil {
 		return "", err
@@ -225,12 +261,19 @@ func (s *Store) Queue(ctx context.Context, c access.Claims, conv, body, key stri
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		state := "queued"
+		if sendAt != nil {
+			if !sendAt.After(time.Now()) || !access.HasIntrospection(ctx, tx, n.App) {
+				return ErrInput
+			}
+			state = "scheduled"
+		}
 		waid := strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", ""))
-		err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,actor_ref,permission_version,auth_claims,body,business_at,status,key_hash,payload_hash,expires_at) VALUES($1,$2,$3,$4,$5,'self','outbound','apderis',$6,$7,$8,$9,clock_timestamp(),'queued',$10,$11,clock_timestamp()+interval '15 minutes') RETURNING id::text", n.App, n.Tenant, n.Account, conv, waid, c.User, c.Version, auth, body, kh[:], ph[:]).Scan(&id)
+		err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,actor_ref,permission_version,auth_claims,body,business_at,status,key_hash,payload_hash,expires_at,available_at) VALUES($1,$2,$3,$4,$5,'self','outbound','apderis',$6,$7,$8,$9,coalesce($12::timestamptz,clock_timestamp()),$13,$10,$11,coalesce($12::timestamptz,clock_timestamp())+interval '15 minutes',coalesce($12::timestamptz,clock_timestamp())) RETURNING id::text", n.App, n.Tenant, n.Account, conv, waid, c.User, c.Version, auth, body, kh[:], ph[:], sendAt, state).Scan(&id)
 		if err != nil {
 			return err
 		}
-		return emit(ctx, tx, n, group, "message.created", map[string]any{"conversation_id": conv, "message_id": id, "status": "queued", "source": "apderis", "direction": "outbound", "actor_ref": c.User})
+		return emit(ctx, tx, n, group, "message.created", map[string]any{"conversation_id": conv, "message_id": id, "status": state, "source": "apderis", "direction": "outbound", "actor_ref": c.User})
 	})
 	return id, err
 }

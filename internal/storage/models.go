@@ -128,6 +128,18 @@ type GatewayMessage struct {
 	PayloadHash       []byte             `json:"payload_hash"`
 	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
 	StartedAt         pgtype.Timestamptz `json:"started_at"`
+	Revision          int64              `json:"revision"`
+	AvailableAt       pgtype.Timestamptz `json:"available_at"`
+}
+
+type GatewayMessageReceipt struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	MessageID     pgtype.UUID        `json:"message_id"`
+	RecipientRef  string             `json:"recipient_ref"`
+	Rank          int32              `json:"rank"`
+	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
 }
 
 type GatewayPermissionVersion struct {
@@ -162,6 +174,25 @@ type GatewayTenant struct {
 	ApplicationID pgtype.UUID `json:"application_id"`
 	ExternalID    string      `json:"external_id"`
 	Name          string      `json:"name"`
+}
+
+type GatewayWebhookDelivery struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	EndpointID    pgtype.UUID        `json:"endpoint_id"`
+	EventID       pgtype.UUID        `json:"event_id"`
+	State         string             `json:"state"`
+	Attempts      int32              `json:"attempts"`
+	NextAt        pgtype.Timestamptz `json:"next_at"`
+	LeaseUntil    pgtype.Timestamptz `json:"lease_until"`
+	LastStatus    pgtype.Int4        `json:"last_status"`
+}
+
+type GatewayWebhookEndpoint struct {
+	ID            pgtype.UUID        `json:"id"`
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	Url           string             `json:"url"`
+	Enabled       bool               `json:"enabled"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
 type GatewayWhatsappSession struct {

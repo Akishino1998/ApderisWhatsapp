@@ -57,21 +57,31 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 	}))
 	r.Post("/v1/accounts/{account}/messages", browser(db, "whatsapp.send", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
 		var body struct {
-			Conversation string `json:"conversation_id"`
-			Type         string `json:"type"`
-			Text         string `json:"text"`
+			Conversation string     `json:"conversation_id"`
+			Type         string     `json:"type"`
+			Text         string     `json:"text"`
+			SendAt       *time.Time `json:"send_at,omitempty"`
 		}
 		keys := r.Header.Values("Idempotency-Key")
 		if len(keys) != 1 || readBody(r, &body) != nil || body.Type != "text" {
 			chatError(w, chat.ErrInput)
 			return
 		}
-		id, err := s.Queue(r.Context(), c, body.Conversation, body.Text, keys[0])
+		var at time.Time
+		if body.SendAt != nil {
+			at = *body.SendAt
+		}
+		id, err := s.Queue(r.Context(), c, body.Conversation, body.Text, keys[0], at)
 		if err != nil {
 			chatError(w, err)
 			return
 		}
-		writeJSON(w, 202, map[string]string{"message_id": id, "status": "queued"})
+		message, err := s.Message(r.Context(), c, id)
+		if err != nil {
+			chatError(w, err)
+			return
+		}
+		writeJSON(w, 202, map[string]string{"message_id": id, "status": message.Status})
 	}))
 	r.Get("/v1/accounts/{account}/messages/{message}", browser(db, "whatsapp.view", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
 		out, err := s.Message(r.Context(), c, chi.URLParam(r, "message"))
@@ -80,6 +90,13 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 			return
 		}
 		writeJSON(w, 200, out)
+	}))
+	r.Post("/v1/accounts/{account}/messages/{message}/cancel", browser(db, "whatsapp.send", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
+		if err := s.Cancel(r.Context(), c, chi.URLParam(r, "message")); err != nil {
+			chatError(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"status": "cancelled"})
 	}))
 	r.Get("/v1/accounts/{account}/search", browser(db, "whatsapp.view", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
 		out, err := s.Search(r.Context(), c, r.URL.Query().Get("q"))

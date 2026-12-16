@@ -1,7 +1,19 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: db/migrations
+    schema:
+      - db/migrations/V1__create_gateway_schema.sql
+      - db/migrations/V2__applications_and_tenants.sql
+      - db/migrations/V3__account_and_entitlement_schema.sql
+      - db/migrations/V4__account_reservation_requests.sql
+      - db/migrations/V5__whatsapp_session_links.sql
+      - db/migrations/V6__session_operations.sql
+      - db/migrations/V7__account_selection_and_events.sql
+      - db/migrations/V8__browser_access.sql
+      - db/migrations/V9__chat_and_delivery_queue.sql
+      - db/migrations/V10__webhook_delivery.sql
+      - db/migrations/V11__scheduled_messages.sql
+      - db/migrations/V12__message_receipts.sql
     queries: db/queries
     gen:
       go:
