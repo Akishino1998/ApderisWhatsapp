@@ -1,0 +1,92 @@
+# Draf kontrak integrasi v1
+
+Bagian dari [blueprint](blueprint.md). Rute dan payload di bawah adalah usulan untuk review. Lihat [OpenAPI](api/openapi.json), [koleksi Postman](api/owafs.postman_collection.json), dan [aturan pengiriman event](integrasi.md). Swagger UI terbatas akan dipasang saat implementasi.
+
+## REST
+
+Basis gateway `https://whatsapp.apderis.com/v1`. ID internal memakai UUID. Semua waktu dalam UTC dengan format RFC 3339. Kunci aplikasi hanya berada di backend. Aplikasi ditentukan dari kredensial. Setiap operasi wajib memeriksa bahwa tenant dan akun memang berada dalam lingkup kredensial.
+
+| Metode dan rute | Akses | Hasil |
+|---|---|---|
+| PUT /tenants/by-external-id/{external_id} | Backend | Buat atau perbarui toko, kembalikan UUID tenant |
+| PUT /tenants/{tenant}/entitlements | Backend | Terapkan versi paket yang lebih baru beserta batas dan tanggal efektif |
+| POST /tenants/{tenant}/accounts | Backend | Reservasi slot akun setelah pemeriksaan izin pemilik atau pengelola |
+| POST /tenants/{tenant}/revocations | Backend | Naikkan versi minimal izin pengguna untuk lingkup yang dicabut |
+| POST /accounts/{account}/pairings | Pengelola akun | Buat sesi pairing singkat, kirim QR atau kode hanya ke peminta |
+| POST /accounts/{account}/disconnect | Pengelola akun | Putuskan sesi tanpa menghapus riwayat |
+| GET /accounts/{account}/conversations | Pengguna | Daftar percakapan dengan cursor |
+| GET /accounts/{account}/conversations/{chat}/messages | Pengguna | Halaman riwayat terbaru yang masih berlaku |
+| POST /accounts/{account}/messages | Pengirim atau backend | Terima pesan dan masukkan ke antrean |
+| GET /accounts/{account}/messages/{message} | Pengguna atau backend | Ambil status dan sumber pengiriman |
+| POST /accounts/{account}/messages/{message}/cancel | Pengirim berizin atau backend | Batalkan pekerjaan yang belum mulai dikirim |
+| PUT /accounts/{account}/conversations/{chat}/read | Pengguna | Perbarui posisi baca internal dan evaluasi aturan tanda dibaca |
+| GET /accounts/{account}/media/{media} | Pengguna | Periksa izin sebelum mengambil media |
+| GET /accounts/{account}/search | Pengguna | Cari dalam data yang dapat diakses, dengan cursor dan filter |
+| GET /accounts/{account}/changes | Pengguna | Sinkronisasi event setelah cursor terakhir |
+| POST /realtime/tickets | Pengguna | Terbitkan tiket sekali pakai dengan lingkup JWT saat ini |
+
+### Contoh kirim chat manual
+
+Gunakan `Authorization: Bearer <jwt>` dan `Idempotency-Key` unik per tindakan. Identitas pengirim berasal dari token. Contoh badan permintaan berikut mengacu pada percakapan yang sudah ada.
+
+```json
+{
+  "conversation_id": "4b80a100-80c3-4b49-90b5-1d82b106a109",
+  "type": "text",
+  "text": "Servisan sudah bisa diambil."
+}
+```
+
+Respons HTTP 202 berarti pekerjaan diterima. UI menunggu konfirmasi terpisah sebelum menampilkan status terkirim.
+
+```json
+{
+  "message_id": "31421ff9-f2cb-4b91-9ee6-5f77808ae3ff",
+  "status": "queued"
+}
+```
+
+- Jika respons HTTP hilang, ulangi dengan kunci yang sama. Dalam lingkup aplikasi, akun dan aktor yang sama, permintaan identik mendapat ID pertama. Payload berbeda dengan kunci sama menghasilkan 409.
+- Saat WhatsApp mungkin telah menerima pesan tetapi konfirmasi hilang, tandai `unknown`. Cocokkan event berdasarkan identitas pesan sebelum mengirim ulang. Tahan pengalihan ke wa.me agar pengguna tidak mengirim dua kali tanpa sadar.
+- Status pekerjaan meliputi `scheduled`, `queued`, `sending`, `unknown`, `sent`, `failed`, `cancelled`, dan `expired`. Simpan tanda diterima dan dibaca terpisah per penerima. Status lama yang datang terlambat tidak boleh menurunkan status terbaru.
+- Gunakan 401 untuk autentikasi gagal, 403 untuk aksi tanpa izin, 404 untuk objek di luar lingkup, 409 untuk konflik, 422 untuk data tidak valid dan 429 untuk pembatasan laju. Sertakan kode stabil dan ID permintaan tanpa isi pesan dalam kesalahan.
+
+## WebSocket dan webhook
+
+Hubungkan browser ke `wss://whatsapp.apderis.com/v1/realtime`. Event permanen membawa ID, waktu, lingkup, jenis, dan referensi objek. Contoh webhook minimal berikut dapat digunakan sebagai dasar event browser setelah penyaringan izin.
+
+```json
+{
+  "event_id": "cef76cb5-26c8-4002-90dc-0116f8716924",
+  "type": "message.status",
+  "occurred_at": "2026-12-17T06:32:00Z",
+  "tenant_id": "ebc02ba7-c9d7-4f45-93fa-c1fb9a32cb4e",
+  "account_id": "17bfaeb2-0641-40bf-98a1-05d24d69cb54",
+  "data": {
+    "conversation_id": "4b80a100-80c3-4b49-90b5-1d82b106a109",
+    "message_id": "31421ff9-f2cb-4b91-9ee6-5f77808ae3ff",
+    "source": "apderis",
+    "direction": "outbound",
+    "actor_ref": "user-22",
+    "is_history": false,
+    "revision": 2,
+    "business_at": "2026-12-17T06:31:59Z",
+    "status": "sent"
+  }
+}
+```
+
+| Event | Tujuan | Dampak |
+|---|---|---|
+| account.connection | Keduanya | Perbarui kondisi sesi dan beri tahu pemilik bila perlu |
+| message.created, message.status | Keduanya | Perbarui percakapan dan status pengiriman |
+| message.edited, message.revoked, message.expired | Keduanya | Segarkan atau bersihkan tampilan dan cache |
+| quota.warning, account.archived | Keduanya | Tampilkan batas dan hentikan tindakan yang tidak berlaku |
+| typing.changed, read.cursor | WebSocket | Tampilkan aktivitas tim dan posisi baca sesuai izin |
+| pairing.updated | WebSocket khusus peminta | Tampilkan QR atau kode sementara tanpa menulis ke log |
+
+Saat WebSocket tersambung kembali, ambil perubahan lewat REST berdasarkan cursor sinkronisasi akun. Jika cursor sudah kedaluwarsa, muat ulang daftar dan percakapan aktif. Indikator mengetik hilang otomatis ketika tidak diperbarui.
+
+Tujuan webhook didaftarkan per aplikasi. Usulan tanda tangan memakai HMAC-SHA256 dengan rahasia terpisah per tujuan atas timestamp pengiriman, titik, dan byte mentah badan permintaan. Kirim timestamp serta tanda tangan di header. Penerima menolak timestamp di luar toleransi, memverifikasi tanda tangan, lalu menyimpan ID event secara unik sebelum membalas 2xx. Setiap percobaan ulang memakai timestamp dan tanda tangan baru dengan ID event tetap.
+
+Ulangi kegagalan jaringan, 429 dan 5xx dengan jeda bertambah. Hormati Retry-After bila ada. Tampilkan kegagalan tetap pada dashboard melalui ID event dan kode kesalahan tanpa isi payload. Pemrosesan ulang harus menggunakan ID asli.

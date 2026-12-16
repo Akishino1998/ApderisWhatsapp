@@ -1,0 +1,330 @@
+{
+  "info": {
+    "name": "OWAFS Gateway v1 — draf lokal",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Sinkronkan toko",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/by-external-id/{{external_id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Toko Uji\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Terapkan batas paket",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/{{tenant}}/entitlements",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": 1,\n  \"max_accounts\": 1,\n  \"effective_at\": \"2026-12-17T00:00:00Z\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Reservasi akun",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/{{tenant}}/accounts",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"requested_by\": \"user-22\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Naikkan versi izin minimum",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{appKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/tenants/{{tenant}}/revocations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"subject\": \"user-22\",\n  \"min_version\": 2,\n  \"account_id\": \"00000000-0000-4000-8000-000000000002\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Mulai pairing",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/pairings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"method\": \"qr\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Putuskan akun",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/disconnect"
+      }
+    },
+    {
+      "name": "Daftar percakapan",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/conversations"
+      }
+    },
+    {
+      "name": "Riwayat percakapan",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/conversations/{{chat}}/messages"
+      }
+    },
+    {
+      "name": "Antrekan pesan teks",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/messages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"conversation_id\": \"00000000-0000-4000-8000-000000000003\",\n  \"type\": \"text\",\n  \"text\": \"Servisan sudah bisa diambil.\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Periksa pesan",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/messages/{{message}}"
+      }
+    },
+    {
+      "name": "Batalkan pekerjaan",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/messages/{{message}}/cancel"
+      }
+    },
+    {
+      "name": "Perbarui posisi baca",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/conversations/{{chat}}/read",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message_id\": \"00000000-0000-4000-8000-000000000004\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Unduh media",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/media/{{media}}"
+      }
+    },
+    {
+      "name": "Cari pesan",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/search?q=servisan"
+      }
+    },
+    {
+      "name": "Sinkronkan perubahan",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/accounts/{{account}}/changes"
+      }
+    },
+    {
+      "name": "Terbitkan tiket WebSocket",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{jwt}}"
+          }
+        ],
+        "url": "{{baseUrl}}/realtime/tickets"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/v1"
+    },
+    {
+      "key": "external_id",
+      "value": "128"
+    },
+    {
+      "key": "tenant",
+      "value": "00000000-0000-4000-8000-000000000001"
+    },
+    {
+      "key": "account",
+      "value": "00000000-0000-4000-8000-000000000002"
+    },
+    {
+      "key": "chat",
+      "value": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "key": "message",
+      "value": "00000000-0000-4000-8000-000000000004"
+    },
+    {
+      "key": "media",
+      "value": "00000000-0000-4000-8000-000000000005"
+    },
+    {
+      "key": "appKey",
+      "value": ""
+    },
+    {
+      "key": "jwt",
+      "value": ""
+    }
+  ]
+}
