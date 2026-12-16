@@ -1,17 +1,92 @@
 package main
 
 import (
-	"fmt"
+	"context"
+	"errors"
+	"io"
+	"log"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"whatsapp.apderis.com/gateway/internal/config"
+	"whatsapp.apderis.com/gateway/internal/httpapi"
 )
 
 func main() {
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(logger); err != nil {
+		logger.Error(err.Error())
 		os.Exit(1)
 	}
-	fmt.Printf("Konfigurasi valid untuk port %d. Server HTTP belum tersedia.\n", cfg.Port)
+}
+
+func run(logger *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	dbURL := url.URL{
+		Scheme:   "postgres",
+		Host:     cfg.DBAddress,
+		User:     url.UserPassword("owafs_app", cfg.Password),
+		Path:     "/owafs",
+		RawQuery: "sslmode=disable&connect_timeout=2",
+	}
+	db, err := pgxpool.New(ctx, dbURL.String())
+	if err != nil {
+		return errors.New("konfigurasi PostgreSQL tidak valid")
+	}
+	defer db.Close()
+
+	check := func(ctx context.Context) error {
+		var allowed bool
+		err := db.QueryRow(ctx, "SELECT has_schema_privilege(current_user, 'gateway', 'USAGE')").Scan(&allowed)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return errors.New("schema unavailable")
+		}
+		return nil
+	}
+	srv := &http.Server{
+		Handler:           httpapi.New(logger, check),
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		// net/http diagnostics can include raw request data.
+		ErrorLog: log.New(io.Discard, "", 0),
+	}
+	listener, err := net.Listen("tcp", cfg.Address)
+	if err != nil {
+		return errors.New("gagal membuka alamat HTTP, periksa host dan port")
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.Serve(listener)
+	}()
+	logger.Info("gateway_start", "address", cfg.Address)
+	select {
+	case <-done:
+		return errors.New("server HTTP berhenti tanpa permintaan shutdown")
+	case <-ctx.Done():
+		stop()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdown); err != nil {
+			return errors.New("gagal menghentikan server HTTP")
+		}
+		logger.Info("gateway_stop")
+		return nil
+	}
 }

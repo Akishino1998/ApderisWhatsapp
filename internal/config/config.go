@@ -2,23 +2,49 @@ package config
 
 import (
 	"errors"
+	"net"
 	"os"
 	"strconv"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	Port uint16
+	Address   string
+	DBAddress string
+	Password  string
 }
 
 func Load() (Config, error) {
-	raw := os.Getenv("OWAFS_PORT")
-	if raw == "" {
-		return Config{Port: 8080}, nil
+	local, err := godotenv.Read(".env")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Config{}, errors.New("gagal membaca .env")
 	}
-
-	port, err := strconv.ParseUint(raw, 10, 16)
-	if err != nil || port == 0 {
-		return Config{}, errors.New("OWAFS_PORT harus berupa angka desimal 1–65535")
+	value := func(key, fallback string) string {
+		v, ok := os.LookupEnv(key)
+		if !ok {
+			v = local[key]
+		}
+		if v == "" {
+			return fallback
+		}
+		return v
 	}
-	return Config{Port: uint16(port)}, nil
+	port := value("OWAFS_PORT", "8080")
+	dbPort := value("OWAFS_DB_PORT", "15432")
+	for name, raw := range map[string]string{"OWAFS_PORT": port, "OWAFS_DB_PORT": dbPort} {
+		n, err := strconv.ParseUint(raw, 10, 16)
+		if err != nil || n == 0 {
+			return Config{}, errors.New(name + " harus berupa angka desimal 1–65535")
+		}
+	}
+	password := value("OWAFS_APP_PASSWORD", "")
+	if password == "" {
+		return Config{}, errors.New("OWAFS_APP_PASSWORD wajib diisi")
+	}
+	return Config{
+		Address:   net.JoinHostPort(value("OWAFS_BIND_HOST", "127.0.0.1"), port),
+		DBAddress: net.JoinHostPort(value("OWAFS_DB_HOST", "127.0.0.1"), dbPort),
+		Password:  password,
+	}, nil
 }

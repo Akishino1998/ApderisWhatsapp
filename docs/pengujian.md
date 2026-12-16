@@ -2,7 +2,9 @@
 
 [Indeks](README.md) · [Kebijakan](kebijakan.md) · [Operasional](operasional.md)
 
-Seluruh skenario berikut menunggu implementasi. Gunakan data sintetis dan nomor khusus staging. Siapkan aplikasi A dan B dengan ID toko eksternal 128 di keduanya, toko A/129, dua karyawan A/128, satu owner, satu akun aktif, satu grup, serta satu akun arsip. Ulangi skenario negatif melalui REST, WebSocket, pencarian dan unduhan bila relevan.
+M1.1 dapat dijalankan mengikuti [panduan lokal](../README.md). Untuk menguji gangguan pada lingkungan lokal yang sedang tidak digunakan, hentikan PostgreSQL dengan `docker compose stop postgres`. Periksa bahwa `/healthz` tetap 200 dan `/readyz` menjadi 503. Pulihkan dengan `docker compose up -d --wait postgres` lalu pastikan `/readyz` kembali 200 tanpa memulai ulang gateway.
+
+Untuk skenario berikutnya gunakan data sintetis dan nomor khusus staging. Siapkan aplikasi A dan B dengan ID toko eksternal 128 di keduanya, toko A/129, dua karyawan A/128, satu owner, satu akun aktif, satu grup, serta satu akun arsip. Ulangi skenario negatif melalui REST, WebSocket, pencarian dan unduhan bila relevan.
 
 | ID | Tindakan | Bukti lulus |
 |---|---|---|

@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-**Tahap 1B — database lokal.** [Panduan menjalankan proyek](../README.md) mencakup modul Go, konfigurasi lokal, PostgreSQL dan migrasi Flyway. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. Belum ada server HTTP, deployment, atau hasil benchmark.
+**Tahap 1C — server HTTP lokal.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, pemeriksaan kesehatan dan log JSON. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. API bisnis masih berupa draf. Belum ada deployment atau hasil benchmark.
 
 ## Urutan review
 

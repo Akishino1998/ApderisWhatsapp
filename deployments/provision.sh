@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+: "${OWAFS_APP_PASSWORD:?Set OWAFS_APP_PASSWORD in .env}"
+
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+SELECT 'CREATE ROLE owafs_app LOGIN'
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'owafs_app')
+\gexec
+GRANT USAGE ON SCHEMA gateway TO owafs_app;
+SQL
+
+# psql hashes the password on the client. Never pass it as a command argument.
+if [ "$(psql -XAtc "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname='owafs_app'")" = t ]; then
+    printf '%s\n%s\n' "$OWAFS_APP_PASSWORD" "$OWAFS_APP_PASSWORD" | psql -X -v ON_ERROR_STOP=1 -c '\password owafs_app'
+fi
+PGPASSWORD="$OWAFS_APP_PASSWORD" psql -X -U owafs_app -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
