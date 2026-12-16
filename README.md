@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-Tahap 2D menyediakan pairing WhatsApp melalui backend dengan QR atau kode telepon. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Penyambungan ulang dan pengiriman pesan menyusul.
+Gateway menyediakan pairing melalui backend, percakapan, antrean pengiriman dan integrasi APDERISv2. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Lihat [status implementasi](docs/status-implementasi.md) untuk batas pengujian dan kesiapan rilis.
 
 ## Penyimpanan sesi WhatsApp
 

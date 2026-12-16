@@ -1,20 +1,24 @@
 # OWAFS WhatsApp Gateway
 
-**Tahap 2D — pairing melalui backend.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, whatsmeow dan pengujian otomatis. Reservasi, kuota dan alur pairing QR atau kode tersedia melalui backend. Pairing browser dan pengujian nomor nyata menyusul. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Belum ada deployment atau hasil benchmark.
+[Status implementasi dan kesiapan rilis](status-implementasi.md) mencatat fitur yang tersedia dan pekerjaan tersisa. [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, whatsmeow dan pengujian otomatis. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional.
 
 ## Urutan review
 
 1. [Rancangan produk](rancangan.md) dan [glosarium](../CONTEXT.md) menjelaskan fitur dan batas akses.
 2. [Blueprint](blueprint.md) memetakan ERD, modul, dan milestone. [Kebijakan](kebijakan.md) membedakan keputusan yang disetujui dari usulan penanganan kasus khusus.
 3. [Integrasi APDERISv2](integrasi.md) memuat pemetaan ke kode lama, tabel layanan pelanggan, alur event dan perhitungan respons.
-4. [Kontrak](kontrak.md) memuat REST, WebSocket dan webhook. [OpenAPI 3.0.3](api/openapi.json) dan [Postman Collection](api/owafs.postman_collection.json) mencakup 17 operasi HTTP inti.
+4. [Kontrak](kontrak.md) memuat REST, WebSocket dan webhook. [OpenAPI](api/openapi.json), [Postman](api/owafs.postman_collection.json), dan [rute implementasi](api/implementasi.md) mencatat API yang tersedia.
 5. [Skenario penerimaan](pengujian.md) dan [target operasional](operasional.md) menentukan bukti yang diperlukan sebelum rilis.
 
-## Batas draf API
+## Penggunaan lokal API
 
-Koleksi Postman memakai alamat lokal contoh dan UUID sintetis. Nilai appKey dan jwt kosong. Setelah server tersedia, gunakan variabel privat sesuai lingkungan. Untuk mengulang tindakan yang sama, gunakan kembali Idempotency-Key pertama karena variabel dinamis Postman membuat nilai baru tiap pengiriman. Jangan menjalankan seluruh koleksi pada akun aktif karena ada operasi pencabutan dan pemutusan sesi.
+Koleksi Postman memakai alamat lokal dan variabel kredensial kosong. Jangan menjalankan seluruh koleksi pada akun aktif karena ada operasi pencabutan dan pemutusan sesi. Gunakan kembali kunci idempotensi untuk mengulang permintaan yang sama.
 
-Kontrak pengiriman baru mencakup teks. Operasi unggah media, pengelolaan grup, interaksi pesan Advanced, konfigurasi webhook dan kampanye perlu didefinisikan sebelum modul terkait dibangun. Swagger UI belum dijalankan. Target produk lengkap tetap tercantum di rancangan.
+Kontrak pengiriman mencakup teks, balasan, dan penerusan teks. Unggah media dan pengelolaan grup masih memerlukan implementasi. Swagger UI belum dijalankan. Target produk lengkap tercantum di rancangan.
+
+Periksa kesesuaian kontrak dengan `node scripts/sync-openapi.js --check` dan
+`node scripts/sync-postman.js --check`. Setelah mengubah kontrak, jalankan
+kedua skrip tanpa `--check` secara berurutan untuk memperbarui berkas.
 
 ## Catatan keputusan arsitektur
 

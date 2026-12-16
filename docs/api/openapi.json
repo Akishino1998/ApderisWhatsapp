@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OWAFS WhatsApp Gateway",
-    "version": "1.0.0-draft",
-    "description": "Draf API inti. Aplikasi ditentukan melalui kredensial. JWT mewakili satu akun. Pairing dengan code memerlukan phone. Isi pesan baru dibatasi pada teks dalam draf ini."
+    "version": "1.0.0",
+    "description": "API gateway. Backend memakai X-API-Key dan browser memakai JWT berlingkup akun. WebSocket memakai tiket sekali pakai."
   },
   "servers": [
     {
@@ -11,6 +11,39 @@
     }
   ],
   "paths": {
+    "/application": {
+      "get": {
+        "operationId": "applicationInfo",
+        "summary": "applicationInfo",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ]
+      }
+    },
     "/tenants/by-external-id/{external_id}": {
       "put": {
         "operationId": "upsertTenant",
@@ -26,9 +59,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 255
+              "type": "string"
             }
           }
         ],
@@ -115,7 +146,7 @@
     },
     "/tenants/{tenant}/entitlements": {
       "put": {
-        "operationId": "setLimits",
+        "operationId": "setEntitlements",
         "summary": "Terapkan batas paket",
         "security": [
           {
@@ -174,7 +205,7 @@
     },
     "/tenants/{tenant}/accounts": {
       "post": {
-        "operationId": "reserve",
+        "operationId": "reserveAccount",
         "summary": "Reservasi akun",
         "security": [
           {
@@ -237,11 +268,107 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listAccounts",
+        "summary": "listAccounts",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/tenants/{tenant}/account-selection": {
+      "put": {
+        "operationId": "selectAccounts",
+        "summary": "selectAccounts",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountSelection"
+              }
+            }
+          }
+        }
       }
     },
     "/tenants/{tenant}/revocations": {
       "post": {
-        "operationId": "revoke",
+        "operationId": "revokeAccess",
         "summary": "Naikkan versi izin minimum",
         "security": [
           {
@@ -261,11 +388,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Naikkan versi izin minimum",
+            "description": "Berhasil",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Version"
+                  "$ref": "#/components/schemas/Saved"
                 }
               }
             }
@@ -286,787 +413,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Revoke"
-              },
-              "example": {
-                "subject": "user-22",
-                "min_version": 2,
-                "account_id": "00000000-0000-4000-8000-000000000002"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/pairings": {
-      "post": {
-        "operationId": "pair",
-        "summary": "Mulai pairing",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Mulai pairing",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Pairing"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Pair"
-              },
-              "example": {
-                "method": "qr"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/disconnect": {
-      "post": {
-        "operationId": "disconnect",
-        "summary": "Putuskan akun",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Putuskan akun",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Account"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/conversations": {
-      "get": {
-        "operationId": "listChats",
-        "summary": "Daftar percakapan",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 30
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Daftar percakapan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Conversations"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/conversations/{chat}/messages": {
-      "get": {
-        "operationId": "history",
-        "summary": "Riwayat percakapan",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "chat",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 30
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Riwayat percakapan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Messages"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/messages": {
-      "post": {
-        "operationId": "send",
-        "summary": "Antrekan pesan teks",
-        "security": [
-          {
-            "UserJWT": []
-          },
-          {
-            "AppKey": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Antrekan pesan teks",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Accepted"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Send"
-              },
-              "example": {
-                "conversation_id": "00000000-0000-4000-8000-000000000003",
-                "type": "text",
-                "text": "Servisan sudah bisa diambil."
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/messages/{message}": {
-      "get": {
-        "operationId": "message",
-        "summary": "Periksa pesan",
-        "security": [
-          {
-            "UserJWT": []
-          },
-          {
-            "AppKey": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "message",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Periksa pesan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Message"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/messages/{message}/cancel": {
-      "post": {
-        "operationId": "cancel",
-        "summary": "Batalkan pekerjaan",
-        "security": [
-          {
-            "UserJWT": []
-          },
-          {
-            "AppKey": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "message",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Batalkan pekerjaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Message"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/conversations/{chat}/read": {
-      "put": {
-        "operationId": "read",
-        "summary": "Perbarui posisi baca",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "chat",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Perbarui posisi baca",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadState"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Read"
-              },
-              "example": {
-                "message_id": "00000000-0000-4000-8000-000000000004"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/media/{media}": {
-      "get": {
-        "operationId": "download",
-        "summary": "Unduh media",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "media",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Unduh media",
-            "content": {
-              "application/octet-stream": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/search": {
-      "get": {
-        "operationId": "search",
-        "summary": "Cari pesan",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 30
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "sender",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "type",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cari pesan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Messages"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/accounts/{account}/changes": {
-      "get": {
-        "operationId": "changes",
-        "summary": "Sinkronkan perubahan",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 30
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Sinkronkan perubahan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Changes"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/realtime/tickets": {
-      "post": {
-        "operationId": "issueTicket",
-        "summary": "Terbitkan tiket WebSocket",
-        "security": [
-          {
-            "UserJWT": []
-          }
-        ],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Terbitkan tiket WebSocket",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ticket"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Kesalahan dengan kode stabil dan ID permintaan",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
+                "$ref": "#/components/schemas/Revocation"
               }
             }
           }
@@ -1192,9 +539,7 @@
             "in": "header",
             "required": true,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 255
+              "type": "string"
             }
           }
         ],
@@ -1220,6 +565,1059 @@
             }
           }
         }
+      }
+    },
+    "/tenants/{tenant}/accounts/{account}/disconnect": {
+      "post": {
+        "operationId": "disconnectAccount",
+        "summary": "Putuskan akun",
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Requested-By",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Disconnected"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/browser-config": {
+      "put": {
+        "operationId": "configureBrowser",
+        "summary": "configureBrowser",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserConfig"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhook-config": {
+      "put": {
+        "operationId": "configureWebhook",
+        "summary": "configureWebhook",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Endpoint"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookConfig"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dispatch-config": {
+      "put": {
+        "operationId": "configureDispatch",
+        "summary": "configureDispatch",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchConfig"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenant}/accounts/{account}/notifications": {
+      "post": {
+        "operationId": "queueNotification",
+        "summary": "queueNotification",
+        "responses": {
+          "202": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationAccepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dispatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tenants/{tenant}/accounts/{account}/conversations/{conversation}/identity": {
+      "get": {
+        "operationId": "conversationIdentity",
+        "summary": "conversationIdentity",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Identity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/webhook-deliveries/{event}/retry": {
+      "post": {
+        "operationId": "retryWebhook",
+        "summary": "retryWebhook",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "AppKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/accounts/{account}/conversations": {
+      "get": {
+        "operationId": "conversations",
+        "summary": "Daftar percakapan",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversations"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/conversations/{conversation}/messages": {
+      "get": {
+        "operationId": "history",
+        "summary": "Riwayat percakapan",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/conversations/{conversation}/read": {
+      "put": {
+        "operationId": "viewMessages",
+        "summary": "Perbarui posisi baca",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Read"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/messages": {
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Antrekan pesan teks",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Send"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/messages/{message}": {
+      "get": {
+        "operationId": "getMessage",
+        "summary": "Periksa pesan",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/messages/{message}/cancel": {
+      "post": {
+        "operationId": "cancelMessage",
+        "summary": "Batalkan pekerjaan",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/messages/{message}/actions": {
+      "post": {
+        "operationId": "queueAction",
+        "summary": "queueAction",
+        "responses": {
+          "202": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionAccepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/message-actions/{action}": {
+      "get": {
+        "operationId": "actionStatus",
+        "summary": "actionStatus",
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/accounts/{account}/media/{message}": {
+      "get": {
+        "operationId": "downloadMedia",
+        "summary": "Unduh media",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "message",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unduh media",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/search": {
+      "get": {
+        "operationId": "searchMessages",
+        "summary": "Cari pesan",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Messages"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/{account}/changes": {
+      "get": {
+        "operationId": "getChanges",
+        "summary": "Sinkronkan perubahan",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Changes"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan dengan kode stabil dan ID permintaan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/realtime/tickets": {
+      "post": {
+        "operationId": "issueTicket",
+        "summary": "Terbitkan tiket WebSocket",
+        "security": [
+          {
+            "UserJWT": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Kesalahan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/realtime": {
+      "get": {
+        "operationId": "realtime",
+        "summary": "realtime",
+        "responses": {
+          "101": {
+            "description": "WebSocket. Kirim tiket pada frame autentikasi pertama."
+          }
+        },
+        "security": []
       }
     }
   },
@@ -1440,49 +1838,35 @@
             "type": "string",
             "format": "uuid"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "group",
-              "direct"
-            ]
-          },
-          "title": {
+          "peer": {
             "type": "string"
           },
-          "last_activity": {
+          "is_group": {
+            "type": "boolean"
+          },
+          "last_message_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "unread_count": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "conversation_id",
-          "kind",
-          "last_activity"
+          "peer",
+          "is_group",
+          "last_message_at",
+          "unread_count"
         ],
         "additionalProperties": false
       },
       "Conversations": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Conversation"
-            }
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "has_more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "has_more"
-        ],
-        "additionalProperties": false
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Conversation"
+        }
       },
       "Message": {
         "type": "object",
@@ -1495,66 +1879,68 @@
             "type": "string",
             "format": "uuid"
           },
+          "text": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "inbound",
+              "outbound"
+            ]
+          },
           "source": {
             "type": "string",
             "enum": [
               "apderis",
-              "system",
-              "device",
-              "customer"
+              "whatsapp"
             ]
           },
-          "type": {
-            "type": "string",
-            "minLength": 1
-          },
-          "text": {
+          "status": {
             "type": "string"
           },
-          "media_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "occurred_at": {
+          "business_at": {
             "type": "string",
             "format": "date-time"
           },
-          "status": {
+          "content_kind": {
+            "type": "string"
+          },
+          "viewed": {
+            "type": "boolean"
+          },
+          "reply_to": {
             "type": "string",
-            "minLength": 1
+            "format": "uuid"
+          },
+          "forward_from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reaction": {
+            "type": "string"
+          },
+          "can_modify": {
+            "type": "boolean"
           }
         },
         "required": [
           "message_id",
           "conversation_id",
+          "text",
+          "direction",
           "source",
-          "type",
-          "occurred_at",
-          "status"
+          "status",
+          "business_at",
+          "content_kind"
         ],
         "additionalProperties": false
       },
       "Messages": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Message"
-            }
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "has_more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "has_more"
-        ],
-        "additionalProperties": false
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/Message"
+        }
       },
       "Send": {
         "type": "object",
@@ -1563,54 +1949,82 @@
             "type": "string",
             "format": "uuid"
           },
-          "recipient": {
-            "type": "string",
-            "minLength": 1
-          },
           "type": {
             "type": "string",
             "enum": [
-              "text"
+              "text",
+              "forward"
             ]
           },
           "text": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
-          "scheduled_at": {
+          "reply_to": {
             "type": "string",
-            "format": "date-time"
+            "format": "uuid"
           },
-          "category": {
+          "forward_from": {
             "type": "string",
-            "enum": [
-              "manual",
-              "transaction",
-              "invoice",
-              "reminder",
-              "campaign"
-            ]
+            "format": "uuid"
           },
-          "expires_at": {
+          "send_at": {
             "type": "string",
             "format": "date-time"
           }
         },
         "required": [
-          "type",
-          "text"
+          "conversation_id",
+          "type"
         ],
         "additionalProperties": false,
         "oneOf": [
           {
+            "properties": {
+              "type": {
+                "enum": [
+                  "text"
+                ]
+              }
+            },
             "required": [
-              "conversation_id"
-            ]
+              "text"
+            ],
+            "not": {
+              "required": [
+                "forward_from"
+              ]
+            }
           },
           {
+            "properties": {
+              "type": {
+                "enum": [
+                  "forward"
+                ]
+              }
+            },
             "required": [
-              "recipient"
-            ]
+              "forward_from"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "reply_to"
+                  ]
+                },
+                {
+                  "required": [
+                    "send_at"
+                  ]
+                }
+              ]
+            }
           }
         ]
       },
@@ -1622,11 +2036,7 @@
             "format": "uuid"
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "scheduled"
-            ]
+            "type": "string"
           }
         },
         "required": [
@@ -1638,30 +2048,29 @@
       "Read": {
         "type": "object",
         "properties": {
-          "message_id": {
-            "type": "string",
-            "format": "uuid"
+          "message_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1
           }
         },
         "required": [
-          "message_id"
+          "message_ids"
         ],
         "additionalProperties": false
       },
       "ReadState": {
         "type": "object",
         "properties": {
-          "message_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "advanced": {
+          "viewed": {
             "type": "boolean"
           }
         },
         "required": [
-          "message_id",
-          "advanced"
+          "viewed"
         ],
         "additionalProperties": false
       },
@@ -1669,17 +2078,11 @@
         "type": "object",
         "properties": {
           "ticket": {
-            "type": "string",
-            "minLength": 1
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": "string"
           }
         },
         "required": [
-          "ticket",
-          "expires_at"
+          "ticket"
         ],
         "additionalProperties": false
       },
@@ -1691,20 +2094,11 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "occurred_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "tenant_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "account_id": {
-            "type": "string",
-            "format": "uuid"
           },
           "data": {
             "type": "object",
@@ -1715,8 +2109,6 @@
           "event_id",
           "type",
           "occurred_at",
-          "tenant_id",
-          "account_id",
           "data"
         ],
         "additionalProperties": false
@@ -1724,22 +2116,19 @@
       "Changes": {
         "type": "object",
         "properties": {
-          "items": {
+          "events": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Event"
             }
           },
-          "next_cursor": {
+          "cursor": {
             "type": "string"
-          },
-          "has_more": {
-            "type": "boolean"
           }
         },
         "required": [
-          "items",
-          "has_more"
+          "events",
+          "cursor"
         ],
         "additionalProperties": false
       },
@@ -1854,6 +2243,291 @@
           "state"
         ],
         "additionalProperties": false
+      },
+      "MessageAction": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "edit",
+              "revoke",
+              "reaction"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "ActionAccepted": {
+        "type": "object",
+        "properties": {
+          "action_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "action_id"
+        ],
+        "additionalProperties": false
+      },
+      "ActionState": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "BrowserConfig": {
+        "type": "object",
+        "properties": {
+          "public_key": {
+            "type": "string"
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "introspection_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "origins"
+        ],
+        "additionalProperties": false
+      },
+      "WebhookConfig": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "DispatchConfig": {
+        "type": "object",
+        "properties": {
+          "authorization_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
+        ],
+        "additionalProperties": false
+      },
+      "Dispatch": {
+        "type": "object",
+        "properties": {
+          "dispatch_ref": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "transaction",
+              "invoice",
+              "reminder",
+              "campaign"
+            ]
+          },
+          "send_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "dispatch_ref",
+          "recipient",
+          "text",
+          "category"
+        ],
+        "additionalProperties": false
+      },
+      "AccountSelection": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "account_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          }
+        },
+        "required": [
+          "version",
+          "requested_by",
+          "account_ids"
+        ],
+        "additionalProperties": false
+      },
+      "Revocation": {
+        "type": "object",
+        "properties": {
+          "user_ref": {
+            "type": "string"
+          },
+          "min_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "user_ref",
+          "min_version"
+        ],
+        "additionalProperties": false
+      },
+      "Saved": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Identity": {
+        "type": "object",
+        "properties": {
+          "phone_e164": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone_e164"
+        ],
+        "additionalProperties": false
+      },
+      "Endpoint": {
+        "type": "object",
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint_id"
+        ],
+        "additionalProperties": false
+      },
+      "NotificationAccepted": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "message_id"
+        ],
+        "additionalProperties": false
+      },
+      "Disconnected": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "logged_out"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "Application": {
+        "type": "object",
+        "properties": {
+          "application_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "application_id"
+        ],
+        "additionalProperties": false
+      },
+      "AccountList": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "ownership_state": {
+              "type": "string"
+            },
+            "connection_state": {
+              "type": "string"
+            },
+            "phone_e164": {
+              "type": "string",
+              "nullable": true
+            },
+            "is_primary": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "ownership_state",
+            "connection_state",
+            "phone_e164",
+            "is_primary"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "securitySchemes": {

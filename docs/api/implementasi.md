@@ -44,6 +44,11 @@ atau diterima dalam percakapan yang sama. Gunakan kembali `Idempotency-Key`
 ketika mengulang permintaan. Pekerja membatalkan balasan jika pesan rujukan
 sudah dihapus atau kedaluwarsa sebelum dikirim.
 
+Untuk meneruskan teks, kirim `type: "forward"`, `conversation_id` tujuan,
+dan `forward_from` berisi UUID pesan sumber. Sumber dan tujuan harus berada
+dalam akun yang sama dan dapat diakses pengguna. Penerusan langsung dibatalkan
+jika versi sumber berubah sebelum pengiriman. Media belum dapat diteruskan.
+
 Tindakan pesan menerima JSON dengan `kind` bernilai `edit`, `revoke`, atau
 `reaction` dan `text` berisi teks baru atau emoji. Gunakan teks kosong untuk
 menghapus reaksi atau mencabut pesan. Edit dan hapus dibatasi ke pesan milik
