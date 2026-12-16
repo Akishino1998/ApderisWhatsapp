@@ -194,6 +194,8 @@ try {
         Assert-Result ($LASTEXITCODE -eq 0) 'Reservation lifecycle test failed'
         go test -count=1 -run '^TestSessionPersistence$' ./internal/whatsapp
         Assert-Result ($LASTEXITCODE -eq 0) 'WhatsApp session persistence test failed'
+        go test -count=1 -run '^TestBrowserChatAndRevocation$' ./internal/chat
+        Assert-Result ($LASTEXITCODE -eq 0) 'Browser chat and revocation test failed'
     } finally {
         foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $testEnv[$name]) }
     }

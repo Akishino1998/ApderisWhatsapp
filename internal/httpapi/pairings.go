@@ -63,7 +63,7 @@ func startPairing(pairings *whatsapp.Pairings) tenantAction {
 		if err != nil {
 			return nil, err
 		}
-		if reservation.ReservedBy != scope.Actor {
+		if reservation.OwnershipState == "reserved" && reservation.ReservedBy != scope.Actor {
 			return nil, whatsapp.ErrPairNotFound
 		}
 		if pairings == nil {

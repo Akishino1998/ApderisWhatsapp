@@ -14,6 +14,24 @@ import (
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
 
+func listAccounts(r *http.Request, q *storage.Queries, app pgtype.UUID) (any, error) {
+	var tenant pgtype.UUID
+	if tenant.Scan(chi.URLParam(r, "tenant")) != nil {
+		return nil, errInput
+	}
+	if _, err := q.GetTenant(r.Context(), storage.GetTenantParams{ApplicationID: app, ID: tenant}); err != nil {
+		return nil, err
+	}
+	rows, err := q.ListTenantAccounts(r.Context(), storage.ListTenantAccountsParams{ApplicationID: app, TenantID: tenant})
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []storage.ListTenantAccountsRow{}
+	}
+	return rows, nil
+}
+
 type createdResponse struct{ Value any }
 
 func reserveAccount(r *http.Request, q *storage.Queries, app pgtype.UUID) (any, error) {

@@ -75,6 +75,51 @@ func (q *Queries) ListRestorableAccounts(ctx context.Context, applicationID pgty
 	return items, nil
 }
 
+const listTenantAccounts = `-- name: ListTenantAccounts :many
+SELECT id, ownership_state, connection_state, phone_e164, is_primary
+FROM gateway.accounts WHERE application_id=$1 AND tenant_id=$2 AND ownership_state <> 'reserved'
+ORDER BY is_primary DESC, activated_at, id
+`
+
+type ListTenantAccountsParams struct {
+	ApplicationID pgtype.UUID `json:"application_id"`
+	TenantID      pgtype.UUID `json:"tenant_id"`
+}
+
+type ListTenantAccountsRow struct {
+	ID              pgtype.UUID `json:"id"`
+	OwnershipState  string      `json:"ownership_state"`
+	ConnectionState string      `json:"connection_state"`
+	PhoneE164       pgtype.Text `json:"phone_e164"`
+	IsPrimary       bool        `json:"is_primary"`
+}
+
+func (q *Queries) ListTenantAccounts(ctx context.Context, arg ListTenantAccountsParams) ([]ListTenantAccountsRow, error) {
+	rows, err := q.db.Query(ctx, listTenantAccounts, arg.ApplicationID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTenantAccountsRow
+	for rows.Next() {
+		var i ListTenantAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnershipState,
+			&i.ConnectionState,
+			&i.PhoneE164,
+			&i.IsPrimary,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const relinkAccount = `-- name: RelinkAccount :execrows
 UPDATE gateway.accounts SET connection_state = 'disconnected'
 WHERE application_id = $1 AND tenant_id = $2 AND id = $3

@@ -78,7 +78,7 @@ func NewPairings(parent context.Context, sessions *Store, db *pgxpool.Pool) *Pai
 			reservation, err := q.GetPairableAccount(ctx, storage.GetPairableAccountParams{
 				ApplicationID: scope.App, TenantID: scope.Tenant, ID: scope.Account,
 			})
-			if err != nil || reservation.ReservedBy != scope.Actor {
+			if err != nil || (reservation.OwnershipState == "reserved" && reservation.ReservedBy != scope.Actor) {
 				return ErrPairNotFound
 			}
 			if reservation.OwnershipState == "active" {

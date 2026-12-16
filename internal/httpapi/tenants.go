@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/access"
 	"whatsapp.apderis.com/gateway/internal/account"
 	"whatsapp.apderis.com/gateway/internal/storage"
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
@@ -79,6 +80,8 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 			fail(401, errKey.Error())
 		case errors.Is(err, errInput):
 			fail(422, errInput.Error())
+		case errors.Is(err, access.ErrInput):
+			fail(422, err.Error())
 		case errors.Is(err, errConflict):
 			fail(409, errConflict.Error())
 		case errors.Is(err, account.ErrQuota), errors.Is(err, account.ErrRequestConflict), errors.Is(err, account.ErrExpired):

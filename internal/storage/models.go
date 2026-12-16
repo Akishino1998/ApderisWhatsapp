@@ -59,6 +59,42 @@ type GatewayApplication struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type GatewayBrowserConfig struct {
+	ApplicationID    pgtype.UUID `json:"application_id"`
+	PublicKey        []byte      `json:"public_key"`
+	IntrospectionUrl pgtype.Text `json:"introspection_url"`
+	Origins          []string    `json:"origins"`
+}
+
+type GatewayChatEvent struct {
+	ID            pgtype.UUID        `json:"id"`
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	Seq           int64              `json:"seq"`
+	EventType     string             `json:"event_type"`
+	IsGroup       bool               `json:"is_group"`
+	Data          []byte             `json:"data"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+}
+
+type GatewayChatStream struct {
+	ApplicationID pgtype.UUID `json:"application_id"`
+	TenantID      pgtype.UUID `json:"tenant_id"`
+	AccountID     pgtype.UUID `json:"account_id"`
+	NextSeq       int64       `json:"next_seq"`
+}
+
+type GatewayConversation struct {
+	ID            pgtype.UUID        `json:"id"`
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	ChatJid       string             `json:"chat_jid"`
+	IsGroup       bool               `json:"is_group"`
+	LastMessageAt pgtype.Timestamptz `json:"last_message_at"`
+}
+
 type GatewayEntitlement struct {
 	ApplicationID     pgtype.UUID        `json:"application_id"`
 	TenantID          pgtype.UUID        `json:"tenant_id"`
@@ -70,6 +106,55 @@ type GatewayEntitlement struct {
 	EffectiveAt       pgtype.Timestamptz `json:"effective_at"`
 	DowngradeDeadline pgtype.Timestamptz `json:"downgrade_deadline"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type GatewayMessage struct {
+	ID                pgtype.UUID        `json:"id"`
+	ApplicationID     pgtype.UUID        `json:"application_id"`
+	TenantID          pgtype.UUID        `json:"tenant_id"`
+	AccountID         pgtype.UUID        `json:"account_id"`
+	ConversationID    pgtype.UUID        `json:"conversation_id"`
+	WaID              string             `json:"wa_id"`
+	SenderRef         string             `json:"sender_ref"`
+	Direction         string             `json:"direction"`
+	Source            string             `json:"source"`
+	ActorRef          pgtype.Text        `json:"actor_ref"`
+	PermissionVersion pgtype.Int8        `json:"permission_version"`
+	AuthClaims        []byte             `json:"auth_claims"`
+	Body              string             `json:"body"`
+	BusinessAt        pgtype.Timestamptz `json:"business_at"`
+	Status            string             `json:"status"`
+	KeyHash           []byte             `json:"key_hash"`
+	PayloadHash       []byte             `json:"payload_hash"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	StartedAt         pgtype.Timestamptz `json:"started_at"`
+}
+
+type GatewayPermissionVersion struct {
+	ApplicationID pgtype.UUID `json:"application_id"`
+	TenantID      pgtype.UUID `json:"tenant_id"`
+	UserRef       string      `json:"user_ref"`
+	MinVersion    int64       `json:"min_version"`
+}
+
+type GatewayRealtimeTicket struct {
+	TokenHash     []byte             `json:"token_hash"`
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	Claims        []byte             `json:"claims"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+}
+
+type GatewaySyncCursor struct {
+	Token             pgtype.UUID        `json:"token"`
+	ApplicationID     pgtype.UUID        `json:"application_id"`
+	TenantID          pgtype.UUID        `json:"tenant_id"`
+	AccountID         pgtype.UUID        `json:"account_id"`
+	UserRef           string             `json:"user_ref"`
+	PermissionVersion int64              `json:"permission_version"`
+	Seq               int64              `json:"seq"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
 }
 
 type GatewayTenant struct {

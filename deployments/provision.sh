@@ -26,6 +26,11 @@ GRANT SELECT, INSERT (application_id, tenant_id, entitlement_version, account_id
     ON gateway.account_selections TO owafs_app;
 GRANT SELECT, INSERT (application_id, tenant_id, account_id, event_type, actor_ref)
     ON gateway.account_events TO owafs_app;
+GRANT SELECT, INSERT, UPDATE ON gateway.browser_config, gateway.permission_versions TO owafs_app;
+GRANT SELECT, INSERT, DELETE ON gateway.realtime_tickets TO owafs_app;
+GRANT SELECT, INSERT, UPDATE ON gateway.conversations, gateway.messages, gateway.chat_streams TO owafs_app;
+GRANT SELECT, INSERT ON gateway.chat_events TO owafs_app;
+GRANT SELECT, INSERT, DELETE ON gateway.sync_cursors TO owafs_app;
 SQL
 
 # psql hashes the password on the client. Never pass it as a command argument.

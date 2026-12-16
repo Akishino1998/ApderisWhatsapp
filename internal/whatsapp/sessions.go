@@ -12,7 +12,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
 
@@ -23,6 +26,18 @@ type sessionWorker struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	commands chan logoutCommand
+	sends    chan sendCommand
+}
+
+type sendCommand struct {
+	ctx           context.Context
+	jid, id, body string
+	result        chan sendResult
+}
+type sendResult struct {
+	at        time.Time
+	attempted bool
+	err       error
 }
 type logoutCommand struct {
 	ctx    context.Context
@@ -34,20 +49,21 @@ var ErrSessionUnavailable = errors.New("session_unavailable")
 // Sessions owns the WhatsApp connections in one gateway process. A database
 // advisory lock prevents two processes from opening the same devices.
 type Sessions struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	db       *pgxpool.Pool
-	store    *Store
-	log      *slog.Logger
-	owner    *pgxpool.Conn
-	workers  map[SessionScope]*sessionWorker
-	controls sync.Map
-	done     chan struct{}
-	ready    atomic.Bool
-	once     sync.Once
+	ctx       context.Context
+	cancel    context.CancelFunc
+	db        *pgxpool.Pool
+	store     *Store
+	log       *slog.Logger
+	owner     *pgxpool.Conn
+	workers   map[SessionScope]*sessionWorker
+	controls  sync.Map
+	done      chan struct{}
+	ready     atomic.Bool
+	once      sync.Once
+	onMessage func(SessionScope, *events.Message)
 }
 
-func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *slog.Logger) (*Sessions, error) {
+func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *slog.Logger, handlers ...func(SessionScope, *events.Message)) (*Sessions, error) {
 	owner, err := db.Acquire(parent)
 	if err != nil {
 		return nil, err
@@ -61,6 +77,9 @@ func StartSessions(parent context.Context, db *pgxpool.Pool, store *Store, log *
 	s := &Sessions{ctx: ctx, cancel: cancel, db: db, store: store, log: log, owner: owner,
 		workers: make(map[SessionScope]*sessionWorker), done: make(chan struct{})}
 	s.ready.Store(true)
+	if len(handlers) > 0 {
+		s.onMessage = handlers[0]
+	}
 	go s.run()
 	return s, nil
 }
@@ -173,7 +192,7 @@ func (s *Sessions) run() {
 				continue
 			}
 			ctx, cancel := context.WithCancel(s.ctx)
-			w := &sessionWorker{cancel: cancel, done: make(chan struct{}), commands: make(chan logoutCommand)}
+			w := &sessionWorker{cancel: cancel, done: make(chan struct{}), commands: make(chan logoutCommand), sends: make(chan sendCommand)}
 			s.workers[scope] = w
 			s.controls.Store(scope, w)
 			go func(scope SessionScope, w *sessionWorker) {
@@ -257,6 +276,10 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 			terminal := make(chan struct{}, 1)
 			client.AddEventHandler(func(event any) {
 				switch event.(type) {
+				case *events.Message:
+					if s.onMessage != nil {
+						s.onMessage(scope, event.(*events.Message))
+					}
 				case *events.LoggedOut, *events.StreamReplaced, *events.ConnectFailure:
 					select {
 					case terminal <- struct{}{}:
@@ -276,6 +299,18 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 					select {
 					case <-ctx.Done():
 						waiting = false
+					case cmd := <-w.sends:
+						jid, parseErr := types.ParseJID(cmd.jid)
+						if parseErr != nil || !client.IsLoggedIn() || cmd.ctx.Err() != nil {
+							cmd.result <- sendResult{err: ErrSessionUnavailable}
+							continue
+						}
+						sendCtx, cancel := context.WithCancel(cmd.ctx)
+						stop := context.AfterFunc(ctx, cancel)
+						response, err := client.SendMessage(sendCtx, jid, &waE2E.Message{Conversation: proto.String(cmd.body)}, whatsmeow.SendRequestExtra{ID: types.MessageID(cmd.id)})
+						stop()
+						cancel()
+						cmd.result <- sendResult{at: response.Timestamp, attempted: true, err: err}
 					case cmd := <-w.commands:
 						if cmd.ctx.Err() != nil || !client.IsLoggedIn() {
 							cmd.result <- ErrSessionUnavailable
@@ -392,6 +427,41 @@ func (s *Sessions) Logout(ctx context.Context, scope SessionScope) error {
 			return err
 		default:
 			return ErrSessionUnavailable
+		}
+	}
+}
+
+// Send reports whether the request may have reached WhatsApp. Callers must
+// preserve an uncertain result and reconcile it using the supplied message ID.
+func (s *Sessions) Send(ctx context.Context, scope SessionScope, jid, id, body string) (time.Time, bool, error) {
+	value, ok := s.controls.Load(scope)
+	if !ok {
+		return time.Time{}, false, ErrSessionUnavailable
+	}
+	w := value.(*sessionWorker)
+	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, result: make(chan sendResult, 1)}
+	available := time.NewTimer(2 * time.Second)
+	defer available.Stop()
+	select {
+	case w.sends <- cmd:
+	case <-w.done:
+		return time.Time{}, false, ErrSessionUnavailable
+	case <-ctx.Done():
+		return time.Time{}, false, ErrSessionUnavailable
+	case <-available.C:
+		return time.Time{}, false, ErrSessionUnavailable
+	}
+	select {
+	case result := <-cmd.result:
+		return result.at, result.attempted, result.err
+	case <-ctx.Done():
+		return time.Time{}, true, ErrSessionUnavailable
+	case <-w.done:
+		select {
+		case result := <-cmd.result:
+			return result.at, result.attempted, result.err
+		default:
+			return time.Time{}, true, ErrSessionUnavailable
 		}
 	}
 }

@@ -11,11 +11,14 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.mau.fi/whatsmeow/types/events"
 	"whatsapp.apderis.com/gateway/internal/account"
+	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
@@ -55,11 +58,30 @@ func run(logger *slog.Logger) error {
 		return errors.New("gagal menyiapkan penyimpanan sesi WhatsApp")
 	}
 	defer waStore.Close()
-	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger)
+	chats := &chat.Store{DB: db}
+	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger, func(scope whatsapp.SessionScope, event *events.Message) {
+		ingest, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := chats.Ingest(ingest, chat.Scope{App: scope.App, Tenant: scope.Tenant, Account: scope.Account}, event); err != nil && ctx.Err() == nil {
+			logger.Warn("message_ingest_failed")
+		}
+	})
 	if err != nil {
 		return errors.New("gagal memperoleh kepemilikan sesi WhatsApp")
 	}
 	defer sessions.Close()
+	var queueWorkers sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		queueWorkers.Add(1)
+		go func() {
+			defer queueWorkers.Done()
+			chats.Run(ctx, func(ctx context.Context, job chat.Job) (bool, error) {
+				_, attempted, err := sessions.Send(ctx, whatsapp.SessionScope{App: job.Scope.App, Tenant: job.Scope.Tenant, Account: job.Scope.Account}, job.JID, job.WAID, job.Body)
+				return attempted, err
+			}, func(code string) { logger.Warn(code) })
+		}()
+	}
+	defer func() { stop(); queueWorkers.Wait() }()
 	pairings := whatsapp.NewPairings(ctx, waStore, db)
 	defer pairings.Close()
 

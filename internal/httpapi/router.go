@@ -6,11 +6,16 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/access"
+	"whatsapp.apderis.com/gateway/internal/chat"
+	"whatsapp.apderis.com/gateway/internal/storage"
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
 
@@ -27,6 +32,28 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 			log.Info("http_request", "request_id", id, "route", chi.RouteContext(req.Context()).RoutePattern(), "status", response.Status(), "duration_ms", time.Since(started).Milliseconds())
 		})
 	})
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			origin := req.Header.Get("Origin")
+			path := req.URL.Path
+			if origin != "" && (strings.HasPrefix(path, "/v1/accounts/") || path == "/v1/realtime/tickets") {
+				w.Header().Add("Vary", "Origin")
+				if !access.AllowedOrigin(req.Context(), db, origin) {
+					apiFailure(w, 403, "origin_denied")
+					return
+				}
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				if req.Method == http.MethodOptions {
+					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
+					w.Header().Set("Access-Control-Max-Age", "60")
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		status(w, http.StatusOK, "ok")
 	})
@@ -40,10 +67,16 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 		status(w, http.StatusOK, "ready")
 	})
 	r.Put("/v1/tenants/by-external-id/{external_id}", authenticated(db, upsertTenant))
+	r.Get("/v1/application", authenticated(db, func(_ *http.Request, _ *storage.Queries, app pgtype.UUID) (any, error) {
+		return map[string]string{"application_id": app.String()}, nil
+	}))
 	r.Get("/v1/tenants/{tenant}", authenticated(db, getTenant))
 	r.Put("/v1/tenants/{tenant}/entitlements", authenticated(db, setEntitlement))
 	r.Put("/v1/tenants/{tenant}/account-selection", authenticated(db, selectAccounts))
+	r.Put("/v1/browser-config", authenticated(db, configureBrowser(db)))
+	r.Post("/v1/tenants/{tenant}/revocations", authenticated(db, revokeAccess(db)))
 	r.Post("/v1/tenants/{tenant}/accounts", authenticated(db, reserveAccount))
+	r.Get("/v1/tenants/{tenant}/accounts", authenticated(db, listAccounts))
 	r.Post("/v1/tenants/{tenant}/accounts/{account}/pairings", authenticated(db, startPairing(pairings)))
 	r.Get("/v1/tenants/{tenant}/accounts/{account}/pairings/{pairing}", authenticated(db, getPairing(pairings)))
 	var manager *whatsapp.Sessions
@@ -51,6 +84,7 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 		manager = sessions[0]
 	}
 	r.Post("/v1/tenants/{tenant}/accounts/{account}/disconnect", authenticated(db, logoutAccount(manager)))
+	chatRoutes(r, db, &chat.Store{DB: db})
 	return r
 }
 
