@@ -1,0 +1,22 @@
+name: Gateway foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify generated PostgreSQL queries
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.30.0 generate
+          git diff --exit-code -- internal/storage
+          test -z "$(git ls-files --others --exclude-standard internal/storage)"
+      - name: Build and verify the gateway
+        shell: pwsh
+        run: ./tests/foundation.ps1

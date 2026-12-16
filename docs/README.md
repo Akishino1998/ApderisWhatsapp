@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-**Tahap 1D — aplikasi dan tenant.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, pemeriksaan kesehatan dan log JSON. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. Dua operasi tenant sudah tersedia. Operasi lain masih berupa draf. Belum ada deployment atau hasil benchmark.
+**Tahap 1E — verifikasi fondasi lokal.** [Panduan menjalankan proyek](../README.md) mencakup Go, PostgreSQL, Flyway, pemeriksaan kesehatan, log JSON dan pengujian otomatis. Q73 menempatkan data layanan pelanggan di APDERIS. Q74 menetapkan default operasional. Q75 mencatat peninjauan sebelum implementasi. Dua operasi tenant sudah tersedia. Operasi lain masih berupa draf. Belum ada deployment atau hasil benchmark.
 
 ## Urutan review
 

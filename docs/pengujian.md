@@ -2,9 +2,11 @@
 
 [Indeks](README.md) · [Kebijakan](kebijakan.md) · [Operasional](operasional.md)
 
-M1.1 dapat dijalankan mengikuti [panduan lokal](../README.md). Untuk menguji gangguan pada lingkungan lokal yang sedang tidak digunakan, hentikan PostgreSQL dengan `docker compose stop postgres`. Periksa bahwa `/healthz` tetap 200 dan `/readyz` menjadi 503. Pulihkan dengan `docker compose up -d --wait postgres` lalu pastikan `/readyz` kembali 200 tanpa memulai ulang gateway.
+Jalankan [verifikasi fondasi](../tests/foundation.ps1) sesuai [panduan lokal](../README.md#verifikasi-tahap-1). [Uji integrasi](../tests/tenants.ps1) membuat lingkungan sementara dengan PostgreSQL dan gateway sungguhan.
 
-[Uji integrasi tenant](../tests/tenants.ps1) mencakup M1.2 dan bagian tenant dari M1.3. Uji pertukaran UUID akun menunggu Tahap 2.
+- M1.1 membandingkan versi, checksum dan waktu migrasi setelah migrasi ulang serta penggantian container database. Saat PostgreSQL berhenti, `/healthz` tetap 200, sedangkan `/readyz` dan pembacaan tenant menghasilkan 503. Setelah pemulihan, cek waktu mulai gateway, jumlah tenant dan nama toko yang diperbarui.
+- M1.2 mencakup permintaan identik, perubahan nama, dua aplikasi dengan ID eksternal sama, ID dengan nol di depan serta enam permintaan serentak untuk A/130.
+- M1.3 mencakup pertukaran UUID tenant dua arah, pembatasan baris PostgreSQL dengan dan tanpa lingkup aplikasi, kredensial nonaktif dan pemeriksaan log. Pertukaran UUID akun menunggu Tahap 2. Pemeriksaan event, pencarian dan media mengikuti implementasi masing-masing.
 
 Untuk skenario berikutnya gunakan data sintetis dan nomor khusus staging. Siapkan aplikasi A dan B dengan ID toko eksternal 128 di keduanya, toko A/129, dua karyawan A/128, satu owner, satu akun aktif, satu grup, serta satu akun arsip. Ulangi skenario negatif melalui REST, WebSocket, pencarian dan unduhan bila relevan.
 
@@ -37,3 +39,15 @@ Untuk skenario berikutnya gunakan data sintetis dan nomor khusus staging. Siapka
 | M7.3 | Uji 10, 25, 50 sesi beserta restart dan backup | Catat jumlah nyata dan simulasi, penggunaan sumber daya, latensi dan waktu pemulihan antrean. Jangan klaim kapasitas di atas hasil pengujian |
 
 Untuk setiap percobaan catat versi build, lingkungan, kondisi awal, waktu UTC, ID permintaan sintetis, hasil aktual dan status lulus atau gagal. Jangan lampirkan kredensial atau percakapan pelanggan. Kegagalan isolasi, pengiriman ganda, atau kehilangan data harus ditelusuri sebelum rilis.
+
+## Hasil verifikasi lokal Tahap 1E
+
+Kode gateway `c6a967e`, Windows amd64, Go 1.27.5, Docker Compose 5.5.1, PostgreSQL 17.12 dan Flyway 11.20.3. Pengujian berjalan pada 16 Desember 2026 pukul 18:51:02–18:51:40 UTC di proyek Compose baru dengan volume kosong. Build, pemeriksaan modul, format, `go vet` dan lima tes Go lulus.
+
+| Skenario | Hasil aktual | Contoh ID permintaan sintetis |
+|---|---|---|
+| M1.1 lulus | V1 dan V2 tetap sama. Lima tenant bertahan. GET tenant berubah dari 503 menjadi 200 setelah database dibuat ulang. Proses gateway tetap sama. | `IQZD7D3KUL7ZJATWHUHTIRBKWF` dan `V75JS5JE5ZXEXB6S33HOUU3H2X` |
+| M1.2 lulus | A/128 mempertahankan UUID setelah pembaruan. B/128 mendapat UUID berbeda. Enam PUT serentak untuk A/130 menghasilkan satu UUID. | `SQIHPOUVYECEAW42TPFCDI57DH` |
+| M1.3 tenant lulus | Akses silang dua arah menghasilkan 404. Peran gateway tanpa lingkup melihat nol baris. Lingkup B hanya melihat toko B. | `JO76IA5S364FAOB4MBGDJHO23G` dan `VTAKRKMDZWTX3O6WI4FJPH3FXT` |
+
+Hasil ini hanya mencakup lingkungan lokal. Pengujian akun WhatsApp dan eksekusi di GitHub Actions belum dilakukan.
