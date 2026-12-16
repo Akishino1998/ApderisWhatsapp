@@ -122,6 +122,9 @@ func (s *Store) mutate(ctx context.Context, n Scope, e *events.Message) (bool, e
 		if _, err = tx.Exec(ctx, "DELETE FROM gateway.media_descriptors WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND message_id=$4", n.App, n.Tenant, n.Account, id); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(ctx, "DELETE FROM gateway.message_reactions WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND message_id=$4", n.App, n.Tenant, n.Account, id); err != nil {
+			return err
+		}
 		event := "message.edited"
 		if revoked {
 			event = "message.revoked"

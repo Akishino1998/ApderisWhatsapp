@@ -95,7 +95,7 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 		if !locked {
 			return nil
 		}
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND status='sending')", j.Scope.App, j.Scope.Tenant, j.Scope.Account).Scan(&busy); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND status='sending') OR EXISTS(SELECT 1 FROM gateway.message_actions WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND status='sending')", j.Scope.App, j.Scope.Tenant, j.Scope.Account).Scan(&busy); err != nil {
 			return err
 		}
 		if busy {

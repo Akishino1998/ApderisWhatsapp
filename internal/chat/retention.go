@@ -50,6 +50,9 @@ func (s *Store) SweepRetention(ctx context.Context, app pgtype.UUID) error {
 			return err
 		}
 		for _, x := range items {
+			if _, err = tx.Exec(ctx, "DELETE FROM gateway.message_reactions WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND message_id=$4", app, x.n.Tenant, x.n.Account, x.id); err != nil {
+				return err
+			}
 			if _, err = tx.Exec(ctx, "DELETE FROM gateway.media_descriptors WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND message_id=$4", app, x.n.Tenant, x.n.Account, x.id); err != nil {
 				return err
 			}

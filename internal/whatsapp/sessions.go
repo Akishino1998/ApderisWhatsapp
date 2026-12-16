@@ -41,10 +41,14 @@ type sendCommand struct {
 	ctx           context.Context
 	jid, id, body string
 	reply         *ReplyTarget
+	action        *MessageAction
 	result        chan sendResult
 }
 type ReplyTarget struct {
 	ID, Sender, Text string
+}
+type MessageAction struct {
+	Kind, TargetID, Sender, Body string
 }
 type sendResult struct {
 	at        time.Time
@@ -378,6 +382,33 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 								Text: proto.String(cmd.body), ContextInfo: info,
 							}}
 						}
+						if cmd.action != nil {
+							sender := types.EmptyJID
+							if cmd.action.Sender != "self" {
+								var err error
+								sender, err = types.ParseJID(cmd.action.Sender)
+								if err != nil {
+									stop()
+									cancel()
+									cmd.result <- sendResult{err: ErrSessionUnavailable}
+									continue
+								}
+							}
+							target := types.MessageID(cmd.action.TargetID)
+							switch cmd.action.Kind {
+							case "edit":
+								message = client.BuildEdit(jid, target, &waE2E.Message{Conversation: proto.String(cmd.action.Body)})
+							case "revoke":
+								message = client.BuildRevoke(jid, sender, target)
+							case "reaction":
+								message = client.BuildReaction(jid, sender, target, cmd.action.Body)
+							default:
+								stop()
+								cancel()
+								cmd.result <- sendResult{err: ErrSessionUnavailable}
+								continue
+							}
+						}
 						response, err := client.SendMessage(sendCtx, jid, message, whatsmeow.SendRequestExtra{ID: types.MessageID(cmd.id)})
 						stop()
 						cancel()
@@ -534,12 +565,20 @@ func (s *Sessions) Send(ctx context.Context, scope SessionScope, jid, id, body s
 }
 
 func (s *Sessions) SendWithReply(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget) (time.Time, bool, error) {
+	return s.sendMessage(ctx, scope, jid, id, body, reply, nil)
+}
+
+func (s *Sessions) SendAction(ctx context.Context, scope SessionScope, jid, id string, action *MessageAction) (time.Time, bool, error) {
+	return s.sendMessage(ctx, scope, jid, id, "", nil, action)
+}
+
+func (s *Sessions) sendMessage(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget, action *MessageAction) (time.Time, bool, error) {
 	value, ok := s.controls.Load(scope)
 	if !ok {
 		return time.Time{}, false, ErrSessionUnavailable
 	}
 	w := value.(*sessionWorker)
-	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, reply: reply, result: make(chan sendResult, 1)}
+	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, reply: reply, action: action, result: make(chan sendResult, 1)}
 	available := time.NewTimer(2 * time.Second)
 	defer available.Stop()
 	select {

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -119,6 +120,16 @@ func run(logger *slog.Logger) error {
 	go func() {
 		defer queueWorkers.Done()
 		webhook.Run(ctx, db, func(code string) { logger.Warn(code) })
+	}()
+	queueWorkers.Add(1)
+	go func() {
+		defer queueWorkers.Done()
+		chats.RunActions(ctx, func(ctx context.Context, action chat.Action) (bool, error) {
+			id := strings.ToUpper(strings.ReplaceAll(action.ID, "-", ""))
+			_, attempted, err := sessions.SendAction(ctx, whatsapp.SessionScope{App: action.Scope.App, Tenant: action.Scope.Tenant, Account: action.Scope.Account},
+				action.JID, id, &whatsapp.MessageAction{Kind: action.Kind, TargetID: action.TargetWAID, Sender: action.Sender, Body: action.Body})
+			return attempted, err
+		}, func(code string) { logger.Warn(code) })
 	}()
 	for i := 0; i < 4; i++ {
 		queueWorkers.Add(1)

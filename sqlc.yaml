@@ -22,6 +22,7 @@ sql:
       - db/migrations/V18__business_dispatch.sql
       - db/migrations/V19__media_cache.sql
       - db/migrations/V20__message_replies.sql
+      - db/migrations/V21__message_actions.sql
     queries: db/queries
     gen:
       go:

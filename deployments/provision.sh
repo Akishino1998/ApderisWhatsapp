@@ -38,6 +38,8 @@ GRANT SELECT, INSERT, UPDATE ON gateway.read_jobs TO owafs_app;
 GRANT SELECT, INSERT, DELETE ON gateway.media_descriptors TO owafs_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON gateway.dispatch_config TO owafs_app;
 GRANT SELECT, INSERT, DELETE ON gateway.media_cache TO owafs_app;
+GRANT SELECT, INSERT, UPDATE ON gateway.message_actions TO owafs_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON gateway.message_reactions TO owafs_app;
 SQL
 
 # psql hashes the password on the client. Never pass it as a command argument.

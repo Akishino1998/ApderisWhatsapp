@@ -55,7 +55,7 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if host == "" {
 		t.Skip("isolated integration database not configured")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	dsn := url.URL{Scheme: "postgres", Host: host, User: url.UserPassword("owafs_app", os.Getenv("OWAFS_APP_PASSWORD")), Path: "/owafs", RawQuery: "sslmode=disable"}
 	db, err := pgxpool.New(ctx, dsn.String())
@@ -476,5 +476,99 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	}
 	if _, err = s.QueueReply(ctx, verified2, convs[0].ID, "another", "reply-key-2", target); !errors.Is(err, chat.ErrNotFound) {
 		t.Fatal("revoked reply target accepted", err)
+	}
+	var own string
+	if err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,
+			sender_ref,direction,source,actor_ref,body,business_at,status,sent_at)
+			VALUES($1,$2,$3,$4,'action-target','self','outbound','apderis','staff','old',clock_timestamp(),'sent',clock_timestamp())
+			RETURNING id::text`, app, tenant, id, convs[0].ID).Scan(&own)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	edit, err := s.QueueAction(ctx, verified2, own, "edit", "new", "edit-key")
+	if err != nil {
+		t.Fatal("queue edit", err)
+	}
+	if replay, err := s.QueueAction(ctx, verified2, own, "edit", "new", "edit-key"); err != nil || replay != edit {
+		t.Fatal("action idempotency", err)
+	}
+	if _, err = s.QueueAction(ctx, verified2, own, "edit", "different", "edit-key"); !errors.Is(err, chat.ErrConflict) {
+		t.Fatal("action conflict", err)
+	}
+	if _, err = s.QueueAction(ctx, verified2, target, "revoke", "", "bad-key"); err == nil {
+		t.Fatal("revoked target accepted")
+	}
+	actionCtx, stopActions := context.WithTimeout(ctx, 20*time.Second)
+	doneActions := make(chan struct{})
+	defer func() { stopActions(); <-doneActions }()
+	go func() {
+		defer close(doneActions)
+		s.RunActions(actionCtx, func(_ context.Context, a chat.Action) (bool, error) {
+			return true, nil
+		}, func(code string) { t.Error(code) })
+	}()
+	for actionCtx.Err() == nil {
+		state, e := s.ActionStatus(ctx, verified2, edit)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if state == "sent" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	updated, err := s.Message(ctx, verified2, own)
+	if err != nil || updated.Body != "new" {
+		t.Fatal("edit not applied", err)
+	}
+	reaction, err := s.QueueAction(ctx, verified2, own, "reaction", "👍", "reaction-key")
+	if err != nil {
+		t.Fatal("queue reaction", err)
+	}
+	for actionCtx.Err() == nil {
+		state, e := s.ActionStatus(ctx, verified2, reaction)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if state == "sent" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	revoke, err := s.QueueAction(ctx, verified2, own, "revoke", "", "revoke-key")
+	if err != nil {
+		t.Fatal("queue revoke", err)
+	}
+	for actionCtx.Err() == nil {
+		state, e := s.ActionStatus(ctx, verified2, revoke)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if state == "sent" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	stopActions()
+	<-doneActions
+	reactionState, _ := s.ActionStatus(ctx, verified2, reaction)
+	revokeState, _ := s.ActionStatus(ctx, verified2, revoke)
+	if reactionState != "sent" || revokeState != "sent" {
+		var diagnostic string
+		_ = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT string_agg(kind || ':' || status || ':' ||
+				(available_at-clock_timestamp())::text || ':' || coalesce(started_at::text,'none'), ',')
+				FROM gateway.message_actions WHERE application_id=$1 AND account_id=$2`, app, id).Scan(&diagnostic)
+		})
+		t.Fatalf("action states: reaction=%s revoke=%s rows=%s", reactionState, revokeState, diagnostic)
+	}
+	state, err := s.ActionStatus(ctx, verified2, edit)
+	if err != nil || state != "sent" {
+		t.Fatal("action not sent", state, err)
+	}
+	updated, err = s.Message(ctx, verified2, own)
+	if err != nil || updated.Kind != "revoked" || updated.Body != "" {
+		t.Fatal("revoke not applied", updated.Kind, updated.Body, err)
 	}
 }

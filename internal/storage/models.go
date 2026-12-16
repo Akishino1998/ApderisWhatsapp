@@ -162,6 +162,33 @@ type GatewayMessage struct {
 	ReplyTo           pgtype.UUID        `json:"reply_to"`
 }
 
+type GatewayMessageAction struct {
+	ID            pgtype.UUID        `json:"id"`
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	MessageID     pgtype.UUID        `json:"message_id"`
+	ActorRef      string             `json:"actor_ref"`
+	AuthClaims    []byte             `json:"auth_claims"`
+	KeyHash       []byte             `json:"key_hash"`
+	PayloadHash   []byte             `json:"payload_hash"`
+	Kind          string             `json:"kind"`
+	Body          string             `json:"body"`
+	Status        string             `json:"status"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	AvailableAt   pgtype.Timestamptz `json:"available_at"`
+	StartedAt     pgtype.Timestamptz `json:"started_at"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+type GatewayMessageReaction struct {
+	ApplicationID pgtype.UUID `json:"application_id"`
+	TenantID      pgtype.UUID `json:"tenant_id"`
+	AccountID     pgtype.UUID `json:"account_id"`
+	MessageID     pgtype.UUID `json:"message_id"`
+	Reaction      string      `json:"reaction"`
+}
+
 type GatewayMessageReceipt struct {
 	ApplicationID pgtype.UUID        `json:"application_id"`
 	TenantID      pgtype.UUID        `json:"tenant_id"`

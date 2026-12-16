@@ -28,6 +28,8 @@ masih berupa draf. Daftar berikut mencatat rute implementasi saat ini.
 | POST | /accounts/{account}/messages | JWT |
 | GET | /accounts/{account}/messages/{message} | JWT |
 | POST | /accounts/{account}/messages/{message}/cancel | JWT |
+| POST | /accounts/{account}/messages/{message}/actions | JWT |
+| GET | /accounts/{account}/message-actions/{action} | JWT |
 | GET | /accounts/{account}/media/{message} | JWT |
 | GET | /accounts/{account}/search | JWT |
 | GET | /accounts/{account}/changes | JWT |
@@ -41,3 +43,11 @@ Pengiriman teks menerima `reply_to` opsional berisi UUID pesan teks terkirim
 atau diterima dalam percakapan yang sama. Gunakan kembali `Idempotency-Key`
 ketika mengulang permintaan. Pekerja membatalkan balasan jika pesan rujukan
 sudah dihapus atau kedaluwarsa sebelum dikirim.
+
+Tindakan pesan menerima JSON dengan `kind` bernilai `edit`, `revoke`, atau
+`reaction` dan `text` berisi teks baru atau emoji. Gunakan teks kosong untuk
+menghapus reaksi atau mencabut pesan. Edit dan hapus dibatasi ke pesan milik
+pengguna APDERIS yang mengirimnya. Edit dibatasi 20 menit setelah pengiriman.
+Gunakan `Idempotency-Key` yang sama untuk mengulang permintaan yang sama.
+Respons 202 memuat `action_id`. Status dapat diperiksa melalui rute tindakan.
+Status `unknown` memerlukan pemeriksaan manual sebelum mengulang tindakan.

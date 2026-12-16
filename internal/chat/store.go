@@ -179,6 +179,8 @@ type Message struct {
 	Kind         string    `json:"content_kind"`
 	Viewed       bool      `json:"viewed"`
 	ReplyTo      *string   `json:"reply_to,omitempty"`
+	Reaction     string    `json:"reaction,omitempty"`
+	CanModify    bool      `json:"can_modify,omitempty"`
 }
 
 type Conversation struct {
@@ -225,14 +227,14 @@ func (s *Store) History(ctx context.Context, c access.Claims, conv string, befor
 		if !visible {
 			return ErrNotFound
 		}
-		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind,EXISTS(SELECT 1 FROM gateway.message_views r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id AND r.user_ref=$6),m.reply_to::text FROM gateway.messages m WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.conversation_id=$4 AND m.business_at<$5 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, conv, before, c.User)
+		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind,EXISTS(SELECT 1 FROM gateway.message_views r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id AND r.user_ref=$6),m.reply_to::text,coalesce((SELECT reaction FROM gateway.message_reactions r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id),''),coalesce(m.actor_ref=$6 AND m.source='apderis' AND m.direction='outbound' AND m.status='sent',false) FROM gateway.messages m WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.conversation_id=$4 AND m.business_at<$5 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, conv, before, c.User)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var m Message
-			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind, &m.Viewed, &m.ReplyTo); err != nil {
+			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind, &m.Viewed, &m.ReplyTo, &m.Reaction, &m.CanModify); err != nil {
 				return err
 			}
 			out = append(out, m)

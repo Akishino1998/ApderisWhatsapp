@@ -30,6 +30,31 @@ func chatError(w http.ResponseWriter, err error) {
 }
 
 func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
+	r.Post("/v1/accounts/{account}/messages/{message}/actions", browser(db, "whatsapp.send", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
+		var body struct {
+			Kind string `json:"kind"`
+			Text string `json:"text"`
+		}
+		keys := r.Header.Values("Idempotency-Key")
+		if len(keys) != 1 || readBody(r, &body) != nil {
+			chatError(w, chat.ErrInput)
+			return
+		}
+		id, err := s.QueueAction(r.Context(), c, chi.URLParam(r, "message"), body.Kind, body.Text, keys[0])
+		if err != nil {
+			chatError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]string{"action_id": id})
+	}))
+	r.Get("/v1/accounts/{account}/message-actions/{action}", browser(db, "whatsapp.send", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
+		state, err := s.ActionStatus(r.Context(), c, chi.URLParam(r, "action"))
+		if err != nil {
+			chatError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": state})
+	}))
 	r.Put("/v1/accounts/{account}/conversations/{conversation}/read", browser(db, "whatsapp.view", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
 		var body struct {
 			IDs []string `json:"message_ids"`
