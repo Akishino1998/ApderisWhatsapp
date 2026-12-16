@@ -51,3 +51,7 @@ Kode gateway `c6a967e`, Windows amd64, Go 1.27.5, Docker Compose 5.5.1, PostgreS
 | M1.3 tenant lulus | Akses silang dua arah menghasilkan 404. Peran gateway tanpa lingkup melihat nol baris. Lingkup B hanya melihat toko B. | `JO76IA5S364FAOB4MBGDJHO23G` dan `VTAKRKMDZWTX3O6WI4FJPH3FXT` |
 
 Hasil ini hanya mencakup lingkungan lokal. Pengujian akun WhatsApp dan eksekusi di GitHub Actions belum dilakukan.
+
+## Verifikasi skema Tahap 2A
+
+[Uji integrasi](../tests/tenants.ps1) memeriksa kuota awal satu akun, pembaruan versi, pengulangan identik, konflik versi, tenggat penurunan dan isolasi entitlement. [Uji SQL](../tests/account-schema.sql) memeriksa keunikan nomor aktif, akun utama, hubungan tenant, reservasi dan status arsip. Pengujian SQL berjalan dalam transaksi yang dibatalkan.

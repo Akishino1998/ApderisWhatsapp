@@ -42,7 +42,9 @@ Terapkan pemeriksaan yang sama pada catatan internal dan daftar penugasan APDERI
 4. Browser menutup tampilan toko lama, membuang data lokal, lalu meminta izin baru. Berkas yang sudah diunduh ke perangkat tidak dapat ditarik kembali.
 5. Untuk pesan manual terjadwal, periksa kembali hak pengirim saat jatuh tempo. Jika verifikasi tidak tersedia, tunda sampai batas berlaku. Jika hak telah dicabut, batalkan dengan alasan tercatat.
 
-## Usulan transisi akun
+## Transisi akun
+
+Migrasi V3 menyimpan status kepemilikan dan koneksi secara terpisah. Tenant baru dan lama mendapat entitlement versi 0 dengan satu slot. Versi berikutnya tersimpan sebagai riwayat. Penurunan kuota mencatat tenggat 72 jam. Reservasi dan penegakan kuota menyusul pada Tahap 2B.
 
 Pisahkan status kepemilikan dari status koneksi. Akun aktif yang kehilangan koneksi tetap memakai kuota. Reservasi pairing memiliki batas waktu. Lepas slot jika kedaluwarsa. Pasangan yang sudah terikat dapat tersambung ulang tanpa mengambil slot baru.
 

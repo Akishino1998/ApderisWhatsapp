@@ -26,11 +26,12 @@ type tenant struct {
 	Name       string      `json:"name"`
 }
 
-type tenantAction func(*http.Request, *storage.Queries, pgtype.UUID) (tenant, error)
+type tenantAction func(*http.Request, *storage.Queries, pgtype.UUID) (any, error)
 
 var (
-	errKey   = errors.New("invalid_api_key")
-	errInput = errors.New("invalid_request")
+	errKey      = errors.New("invalid_api_key")
+	errInput    = errors.New("invalid_request")
+	errConflict = errors.New("version_conflict")
 )
 
 func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
@@ -46,7 +47,7 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 		hash := sha256.Sum256([]byte(keys[0]))
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		var result tenant
+		var result any
 		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 			q := storage.New(tx)
 			app, err := q.Authenticate(ctx, hash[:])
@@ -69,6 +70,8 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 			fail(401, errKey.Error())
 		case errors.Is(err, errInput):
 			fail(422, errInput.Error())
+		case errors.Is(err, errConflict):
+			fail(409, errConflict.Error())
 		case errors.Is(err, pgx.ErrNoRows):
 			fail(404, "tenant_not_found")
 		default:
@@ -77,7 +80,7 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 	}
 }
 
-func getTenant(r *http.Request, q *storage.Queries, app pgtype.UUID) (tenant, error) {
+func getTenant(r *http.Request, q *storage.Queries, app pgtype.UUID) (any, error) {
 	var id pgtype.UUID
 	if id.Scan(chi.URLParam(r, "tenant")) != nil {
 		return tenant{}, errInput
@@ -90,7 +93,7 @@ func validText(s string) bool {
 	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= 255 && strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0)
 }
 
-func upsertTenant(r *http.Request, q *storage.Queries, app pgtype.UUID) (tenant, error) {
+func upsertTenant(r *http.Request, q *storage.Queries, app pgtype.UUID) (any, error) {
 	external := chi.URLParam(r, "external_id")
 	// Chi routes on RawPath when the client escapes a path segment.
 	if r.URL.RawPath != "" {

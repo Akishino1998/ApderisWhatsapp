@@ -55,7 +55,9 @@ func run(logger *slog.Logger) error {
 			AND has_column_privilege('gateway.tenants','name','UPDATE')
 			AND has_column_privilege('gateway.tenants','application_id','INSERT')
 			AND has_column_privilege('gateway.tenants','external_id','INSERT')
-			AND has_column_privilege('gateway.tenants','name','INSERT')`).Scan(&allowed)
+			AND has_column_privilege('gateway.tenants','name','INSERT')
+			AND has_table_privilege('gateway.entitlements','SELECT')
+			AND has_column_privilege('gateway.entitlements','version','INSERT')`).Scan(&allowed)
 		if err != nil {
 			return err
 		}

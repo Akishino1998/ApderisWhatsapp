@@ -8,12 +8,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type GatewayAccount struct {
+	ID              pgtype.UUID        `json:"id"`
+	ApplicationID   pgtype.UUID        `json:"application_id"`
+	TenantID        pgtype.UUID        `json:"tenant_id"`
+	OwnershipState  string             `json:"ownership_state"`
+	ConnectionState string             `json:"connection_state"`
+	PhoneE164       pgtype.Text        `json:"phone_e164"`
+	IsPrimary       bool               `json:"is_primary"`
+	ReservedBy      string             `json:"reserved_by"`
+	ReservedUntil   pgtype.Timestamptz `json:"reserved_until"`
+	ActivatedAt     pgtype.Timestamptz `json:"activated_at"`
+	ArchivedAt      pgtype.Timestamptz `json:"archived_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
 type GatewayApplication struct {
 	ID        pgtype.UUID        `json:"id"`
 	Name      string             `json:"name"`
 	KeyHash   []byte             `json:"key_hash"`
 	Enabled   bool               `json:"enabled"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type GatewayEntitlement struct {
+	ApplicationID     pgtype.UUID        `json:"application_id"`
+	TenantID          pgtype.UUID        `json:"tenant_id"`
+	Version           int64              `json:"version"`
+	MaxAccounts       int32              `json:"max_accounts"`
+	MediaBytes        pgtype.Int8        `json:"media_bytes"`
+	MessageDays       pgtype.Int4        `json:"message_days"`
+	MediaDays         pgtype.Int4        `json:"media_days"`
+	EffectiveAt       pgtype.Timestamptz `json:"effective_at"`
+	DowngradeDeadline pgtype.Timestamptz `json:"downgrade_deadline"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 }
 
 type GatewayTenant struct {

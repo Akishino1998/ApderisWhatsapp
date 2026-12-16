@@ -93,6 +93,32 @@ try {
     } -ThrottleLimit 6
     Assert-Result (@($ids).Count -eq 6 -and @($ids | Select-Object -Unique).Count -eq 1) 'Concurrent upsert mismatch'
     Assert-Result ((Invoke-Database 'SELECT count(*) FROM gateway.tenants') -eq '5') 'Unexpected tenant count'
+    $default = Invoke-Database "SELECT max_accounts FROM gateway.entitlements WHERE application_id=(SELECT id FROM gateway.applications WHERE name='test-a') AND tenant_id='$($first.tenant_id)' AND version=0"
+    Assert-Result ($default -eq '1') 'Missing default account quota'
+    Get-Content -Raw ./tests/account-schema.sql | docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U owafs_admin -d owafs
+    Assert-Result ($LASTEXITCODE -eq 0) 'Account schema constraints failed'
+    $limitsUrl = "$base/$($first.tenant_id)/entitlements"
+    $headers = @{'X-API-Key'=$a}
+    $limits = @{version=1; max_accounts=3; media_bytes=1024; message_days=30; media_days=7; effective_at='2026-01-01T00:00:00Z'} | ConvertTo-Json
+    $response = Invoke-RestMethod $limitsUrl -Method Put -Headers $headers -ContentType 'application/json' -Body $limits
+    Assert-Result ($response.version -eq 1 -and $response.max_accounts -eq 3 -and $response.media_bytes -eq 1024) 'Limits not saved'
+    $replay = Invoke-RestMethod $limitsUrl -Method Put -Headers $headers -ContentType 'application/json' -Body $limits
+    Assert-Result ($replay.version -eq 1) 'Limits replay failed'
+    $conflict = Invoke-WebRequest $limitsUrl -Method Put -Headers $headers -ContentType 'application/json' -Body ($limits.Replace('"max_accounts": 3','"max_accounts": 2')) -SkipHttpErrorCheck
+    Assert-Result ($conflict.StatusCode -eq 409) 'Conflicting version accepted'
+    $downgrade = @{version=2; max_accounts=1; effective_at='2026-01-02T00:00:00Z'} | ConvertTo-Json
+    $null = Invoke-RestMethod $limitsUrl -Method Put -Headers $headers -ContentType 'application/json' -Body $downgrade
+    $deadline = Invoke-Database "SELECT downgrade_deadline >= created_at + interval '72 hours' FROM gateway.entitlements WHERE tenant_id='$($first.tenant_id)' AND version=2"
+    Assert-Result ($deadline -eq 't') 'Downgrade grace period missing'
+    $scheduled = @{version=3; max_accounts=2; effective_at='2099-01-01T00:00:00Z'} | ConvertTo-Json
+    $null = Invoke-RestMethod $limitsUrl -Method Put -Headers $headers -ContentType 'application/json' -Body $scheduled
+    $effective = Invoke-Database "SELECT version FROM gateway.entitlements WHERE tenant_id='$($first.tenant_id)' AND effective_at <= now() ORDER BY version DESC LIMIT 1"
+    Assert-Result ($effective -eq '2') 'Future entitlement became effective early'
+    $stale = Invoke-WebRequest $limitsUrl -Method Put -Headers $headers -ContentType 'application/json' -Body $downgrade -SkipHttpErrorCheck
+    Assert-Result ($stale.StatusCode -eq 409) 'Stale version accepted'
+    $cross = Invoke-WebRequest $limitsUrl -Method Put -Headers @{'X-API-Key'=$b} -ContentType 'application/json' -Body $downgrade -SkipHttpErrorCheck
+    Assert-Result ($cross.StatusCode -eq 404) 'Cross-application limits accepted'
+    Write-Output 'PASS 2A: account constraints, default quota, versioned limits and downgrade deadline'
     Write-Output 'PASS M1.2: stable tenant IDs, concurrent upsert and text IDs'
 
     docker compose run --rm -T migrate

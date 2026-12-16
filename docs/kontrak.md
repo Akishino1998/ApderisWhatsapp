@@ -32,6 +32,14 @@ Gunakan satu header `X-API-Key` dari backend. PUT menerima badan JSON hingga 819
 
 Kedua operasi mengembalikan HTTP 200 dengan `tenant_id`, `external_id` dan `name`. PUT untuk pasangan aplikasi dan ID eksternal yang sama memperbarui nama dan mempertahankan UUID. Kesalahan memuat `code` serta `request_id` yang sesuai dengan header respons `X-Request-ID`. Kunci hilang, salah atau nonaktif menghasilkan 401, UUID di luar aplikasi atau tidak ditemukan menghasilkan 404, input tidak valid menghasilkan 422, dan kegagalan database menghasilkan 503.
 
+### Entitlement Tahap 2A
+
+`PUT /tenants/{tenant}/entitlements` memakai API key backend dan menerima versi positif, `max_accounts` minimal 1 serta `effective_at` dalam RFC 3339. `media_bytes`, `message_days` dan `media_days` bersifat opsional. Nilai yang belum ditetapkan disimpan sebagai NULL. Satuan byte dapat bernilai nol. Durasi hari minimal satu.
+
+Versi baru harus lebih tinggi dan waktu efektifnya tidak boleh mendahului versi terakhir. Pengulangan versi terakhir dengan isi sama berhasil. Perubahan isi pada versi yang sama atau versi lama menghasilkan 409. Akses lintas aplikasi menghasilkan 404. Waktu disimpan dengan presisi mikrodetik.
+
+Penurunan jumlah akun menyimpan tenggat 72 jam sejak waktu efektif atau waktu penerimaan jika waktu efektif sudah lewat. Penegakan kuota, pilihan akun dan pengarsipan dilakukan pada tahap berikutnya.
+
 ### Contoh kirim chat manual
 
 Gunakan `Authorization: Bearer <jwt>` dan `Idempotency-Key` unik per tindakan. Identitas pengirim berasal dari token. Contoh badan permintaan berikut mengacu pada percakapan yang sudah ada.

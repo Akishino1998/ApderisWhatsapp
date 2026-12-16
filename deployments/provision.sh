@@ -10,6 +10,9 @@ GRANT USAGE ON SCHEMA gateway TO owafs_app;
 GRANT SELECT (id, key_hash, enabled) ON gateway.applications TO owafs_app;
 GRANT SELECT, INSERT (application_id, external_id, name), UPDATE (name)
     ON gateway.tenants TO owafs_app;
+GRANT SELECT, INSERT (application_id, tenant_id, version, max_accounts, media_bytes,
+    message_days, media_days, effective_at, downgrade_deadline)
+    ON gateway.entitlements TO owafs_app;
 SQL
 
 # psql hashes the password on the client. Never pass it as a command argument.

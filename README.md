@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-Tahap 1E memverifikasi fondasi lokal, termasuk sinkronisasi dan pembacaan tenant melalui API key per aplikasi. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Akun WhatsApp dan pengiriman pesan belum tersedia.
+Tahap 2A menambahkan skema akun WhatsApp dan kebijakan kuota per tenant. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Reservasi, pairing, koneksi WhatsApp dan pengiriman pesan menyusul.
 
 ## Database lokal
 
@@ -109,7 +109,7 @@ Kueri di `db/queries` memfilter aplikasi. PostgreSQL juga membatasi baris tenant
 docker run --rm -v "${PWD}:/src" -w /src sqlc/sqlc:1.30.0 generate
 ```
 
-## Verifikasi Tahap 1
+## Verifikasi fondasi
 
 Jalankan dari akar proyek dengan PowerShell 7.2+, Go 1.27 dan Docker Compose yang mendukung `--wait`. Di Windows, skrip otomatis memakai Go di `.tools/go/bin` jika tersedia. Tidak diperlukan `.env` atau kredensial APDERIS.
 
@@ -119,7 +119,7 @@ Jalankan dari akar proyek dengan PowerShell 7.2+, Go 1.27 dan Docker Compose yan
 
 Skrip memeriksa modul, format, build, `go vet` dan tes Go sebelum menjalankan [uji integrasi](tests/tenants.ps1). Jalankan `./tests/tenants.ps1` untuk mengulang hanya bagian integrasi. Kedua perintah berhenti jika ada pemeriksaan yang gagal.
 
-Uji integrasi memakai proyek Compose unik, port loopback dinamis, dua aplikasi sintetis dan volume baru. Penghentian serta pembuatan ulang PostgreSQL hanya dilakukan dalam proyek uji. Skrip membersihkan sumber daya proyek tersebut di akhir. Hasil lengkap ditandai `PASS foundation`. Lihat [skenario M1](docs/pengujian.md) untuk cakupan.
+Uji integrasi memakai proyek Compose unik, port loopback dinamis, dua aplikasi sintetis dan volume baru. Penghentian serta pembuatan ulang PostgreSQL hanya dilakukan dalam proyek uji. Skrip membersihkan sumber daya proyek tersebut di akhir. Hasil lengkap ditandai `PASS foundation`. Lihat [skenario pengujian](docs/pengujian.md) untuk cakupan.
 
 [GitHub Actions](.github/workflows/foundation.yml) menjalankan pemeriksaan yang sama untuk push dan pull request serta memeriksa apakah hasil sqlc sesuai dengan kode yang disimpan di Git. Alur ini tidak melakukan deployment.
 
