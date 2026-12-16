@@ -197,7 +197,8 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 128
             }
           }
         ],
@@ -1197,6 +1198,10 @@
           "state": {
             "type": "string",
             "minLength": 1
+            },
+            "reserved_until": {
+              "type": "string",
+              "format": "date-time"
           }
         },
         "required": [

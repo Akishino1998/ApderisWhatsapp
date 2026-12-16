@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/account"
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
 )
@@ -57,7 +58,10 @@ func run(logger *slog.Logger) error {
 			AND has_column_privilege('gateway.tenants','external_id','INSERT')
 			AND has_column_privilege('gateway.tenants','name','INSERT')
 			AND has_table_privilege('gateway.entitlements','SELECT')
-			AND has_column_privilege('gateway.entitlements','version','INSERT')`).Scan(&allowed)
+			AND has_column_privilege('gateway.entitlements','version','INSERT')
+			AND has_table_privilege('gateway.accounts','SELECT')
+			AND has_table_privilege('gateway.accounts','DELETE')
+			AND has_table_privilege('gateway.account_reservation_requests','SELECT')`).Scan(&allowed)
 		if err != nil {
 			return err
 		}
@@ -85,6 +89,26 @@ func run(logger *slog.Logger) error {
 		srv.Serve(listener)
 	}()
 	logger.Info("gateway_start", "address", cfg.Address)
+	cleanupDone := make(chan struct{})
+	go func() {
+		defer close(cleanupDone)
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			sweep, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err := account.CleanupExpired(sweep, db)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("reservation_cleanup_failed")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	defer func() { stop(); <-cleanupDone }()
 	select {
 	case <-done:
 		return errors.New("server HTTP berhenti tanpa permintaan shutdown")

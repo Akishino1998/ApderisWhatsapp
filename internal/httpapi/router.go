@@ -41,6 +41,7 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool) 
 	r.Put("/v1/tenants/by-external-id/{external_id}", authenticated(db, upsertTenant))
 	r.Get("/v1/tenants/{tenant}", authenticated(db, getTenant))
 	r.Put("/v1/tenants/{tenant}/entitlements", authenticated(db, setEntitlement))
+	r.Post("/v1/tenants/{tenant}/accounts", authenticated(db, reserveAccount))
 	return r
 }
 

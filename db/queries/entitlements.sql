@@ -9,7 +9,7 @@ WHERE application_id = $1 AND tenant_id = $2 ORDER BY version DESC LIMIT 1;
 -- name: EffectiveEntitlement :one
 SELECT version, max_accounts, media_bytes, message_days, media_days, effective_at, downgrade_deadline
 FROM gateway.entitlements
-WHERE application_id = $1 AND tenant_id = $2 AND effective_at <= now()
+WHERE application_id = $1 AND tenant_id = $2 AND effective_at <= clock_timestamp()
 ORDER BY version DESC LIMIT 1;
 
 -- name: InsertEntitlement :one

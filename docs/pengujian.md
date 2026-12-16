@@ -55,3 +55,7 @@ Hasil ini hanya mencakup lingkungan lokal. Pengujian akun WhatsApp dan eksekusi 
 ## Verifikasi skema Tahap 2A
 
 [Uji integrasi](../tests/tenants.ps1) memeriksa kuota awal satu akun, pembaruan versi, pengulangan identik, konflik versi, tenggat penurunan dan isolasi entitlement. [Uji SQL](../tests/account-schema.sql) memeriksa keunikan nomor aktif, akun utama, hubungan tenant, reservasi dan status arsip. Pengujian SQL berjalan dalam transaksi yang dibatalkan.
+
+## Verifikasi reservasi Tahap 2B
+
+Skrip integrasi mengirim delapan permintaan serentak untuk satu slot dan mengharapkan satu respons 201 serta tujuh respons 409. [Tes siklus reservasi](../internal/account/reservation_integration_test.go) memeriksa pengulangan, konflik peminta, aktivasi nomor sintetis, nomor ganda dan pelepasan slot kedaluwarsa. Tes ini memakai database sementara yang disiapkan skrip integrasi. Pairing WhatsApp sungguhan menyusul.

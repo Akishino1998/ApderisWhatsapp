@@ -23,6 +23,15 @@ type GatewayAccount struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
+type GatewayAccountReservationRequest struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	KeyHash       []byte             `json:"key_hash"`
+	RequestedBy   string             `json:"requested_by"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
 type GatewayApplication struct {
 	ID        pgtype.UUID        `json:"id"`
 	Name      string             `json:"name"`

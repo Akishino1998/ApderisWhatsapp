@@ -1,6 +1,6 @@
 # OWAFS WhatsApp Gateway
 
-Tahap 2A menambahkan skema akun WhatsApp dan kebijakan kuota per tenant. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Reservasi, pairing, koneksi WhatsApp dan pengiriman pesan menyusul.
+Tahap 2B menyediakan reservasi slot akun WhatsApp dan penegakan kuota per tenant. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Pairing, koneksi WhatsApp dan pengiriman pesan menyusul.
 
 ## Database lokal
 

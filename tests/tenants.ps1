@@ -142,10 +142,51 @@ try {
     Assert-Result ((Invoke-Tenant $a $first.tenant_id $null 200).name -ceq 'Updated-A') 'Tenant not restored'
     Write-Output 'PASS M1.1: migration replay, outage, recovery and persistence'
 
+    $quotaTenant = Invoke-Tenant $a 'by-external-id/quota-test' '{"name":"Quota"}' 200
+    $reserveUrl = "$base/$($quotaTenant.tenant_id)/accounts"
+    $results = 1..8 | ForEach-Object -Parallel {
+        $response = Invoke-WebRequest $using:reserveUrl -Method Post -Headers @{
+            'X-API-Key'=$using:a; 'Idempotency-Key'="request-$_"
+        } -ContentType 'application/json' -Body '{"requested_by":"test-user"}' -SkipHttpErrorCheck
+        $response.StatusCode
+    } -ThrottleLimit 8
+    Assert-Result (@($results | Where-Object { $_ -eq 201 }).Count -eq 1 -and
+        @($results | Where-Object { $_ -eq 409 }).Count -eq 7) 'Concurrent quota exceeded'
+    $headers = @{'X-API-Key'=$a; 'Idempotency-Key'='replay-key'}
+    $replayUrl = "$base/$($first.tenant_id)/accounts"
+    $body = '{"requested_by":"test-user"}'
+    $created = Invoke-RestMethod $replayUrl -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+    $again = Invoke-RestMethod $replayUrl -Method Post -Headers $headers -ContentType 'application/json' -Body $body
+    Assert-Result ($created.account_id -eq $again.account_id -and $created.reserved_until) 'Reservation replay changed'
+    $changed = Invoke-WebRequest $replayUrl -Method Post -Headers $headers -ContentType 'application/json' -Body '{"requested_by":"other"}' -SkipHttpErrorCheck
+    Assert-Result ($changed.StatusCode -eq 409) 'Changed reservation accepted'
+    $headers['X-API-Key'] = $b
+    $cross = Invoke-WebRequest $replayUrl -Method Post -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck
+    Assert-Result ($cross.StatusCode -eq 404) 'Cross-application reservation accepted'
+
+    $names = 'OWAFS_TEST_DB_ADDRESS','OWAFS_TEST_APP_A','OWAFS_TEST_APP_B','PATH'
+    $testEnv = @{}
+    foreach ($name in $names) { $testEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
+    try {
+        $dbBinding = docker compose port postgres 5432
+        Assert-Result ($LASTEXITCODE -eq 0 -and $dbBinding -match '^127\.0\.0\.1:[1-9]\d*$') 'Missing database port'
+        $env:OWAFS_TEST_DB_ADDRESS = $dbBinding
+        $env:OWAFS_TEST_APP_A = Invoke-Database "SELECT id FROM gateway.applications WHERE name='test-a'"
+        $env:OWAFS_TEST_APP_B = Invoke-Database "SELECT id FROM gateway.applications WHERE name='test-b'"
+        if ($IsWindows -and (Test-Path .tools/go/bin/go.exe)) {
+            $env:PATH = "$(Resolve-Path .tools/go/bin);$env:PATH"
+        }
+        go test -count=1 -run '^TestReservationLifecycle$' ./internal/account
+        Assert-Result ($LASTEXITCODE -eq 0) 'Reservation lifecycle test failed'
+    } finally {
+        foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $testEnv[$name]) }
+    }
+    Write-Output 'PASS 2B: concurrent quota, idempotency, verified activation, duplicate phone and expiry'
+
     $scope = Invoke-Database @'
 SELECT set_config('gateway.application_id', id::text, true) FROM gateway.applications WHERE name='test-b';
 SET LOCAL ROLE owafs_app;
-SELECT string_agg(name, ',') FROM gateway.tenants;
+SELECT string_agg(name, ',') FROM gateway.tenants WHERE external_id='128';
 '@
     Assert-Result ($scope[1] -ceq 'Synthetic-B') 'RLS exposed a different application'
     $count = Invoke-Database "UPDATE gateway.applications SET enabled=false WHERE name='test-a'; SET ROLE owafs_app; SELECT count(*) FROM gateway.tenants;"

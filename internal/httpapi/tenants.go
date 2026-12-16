@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/account"
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
 
@@ -65,13 +66,19 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 		})
 		switch {
 		case err == nil:
-			writeJSON(w, 200, result)
+			if created, ok := result.(createdResponse); ok {
+				writeJSON(w, http.StatusCreated, created.Value)
+			} else {
+				writeJSON(w, http.StatusOK, result)
+			}
 		case errors.Is(err, errKey):
 			fail(401, errKey.Error())
 		case errors.Is(err, errInput):
 			fail(422, errInput.Error())
 		case errors.Is(err, errConflict):
 			fail(409, errConflict.Error())
+		case errors.Is(err, account.ErrQuota), errors.Is(err, account.ErrRequestConflict), errors.Is(err, account.ErrExpired):
+			fail(http.StatusConflict, err.Error())
 		case errors.Is(err, pgx.ErrNoRows):
 			fail(404, "tenant_not_found")
 		default:

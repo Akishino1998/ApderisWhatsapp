@@ -40,6 +40,14 @@ Versi baru harus lebih tinggi dan waktu efektifnya tidak boleh mendahului versi 
 
 Penurunan jumlah akun menyimpan tenggat 72 jam sejak waktu efektif atau waktu penerimaan jika waktu efektif sudah lewat. Penegakan kuota, pilihan akun dan pengarsipan dilakukan pada tahap berikutnya.
 
+### Reservasi akun Tahap 2B
+
+`POST /tenants/{tenant}/accounts` menerima API key backend, satu header `Idempotency-Key` berisi 1–128 karakter ASCII yang terlihat, dan JSON `{"requested_by":"user-22"}`. Backend bertanggung jawab memeriksa kewenangan pengelola sebelum meminta reservasi.
+
+Respons 201 memuat `account_id`, `tenant_id`, `state` bernilai `reserved` dan `reserved_until` dalam UTC. Reservasi berlaku lima menit. Ulangi permintaan yang sama dengan kunci yang sama untuk memperoleh UUID yang sama. Kunci yang dipakai dengan peminta berbeda atau reservasi yang sudah aktif menghasilkan 409. Kunci reservasi kedaluwarsa menghasilkan 409 dan tidak membuat reservasi baru. Kuota penuh juga menghasilkan 409.
+
+Reservasi dan akun aktif memakai slot. Akun aktif yang terputus tetap memakai slot. Saat kuota turun, reservasi baru memakai batas efektif terbaru. Pengarsipan akun lama setelah tenggat menyusul. Nomor hanya dapat diaktifkan oleh adapter WhatsApp yang telah memverifikasi identitas nomor. Nomor aktif yang sudah terikat ditolak, termasuk jika koneksinya terputus.
+
 ### Contoh kirim chat manual
 
 Gunakan `Authorization: Bearer <jwt>` dan `Idempotency-Key` unik per tindakan. Identitas pengirim berasal dari token. Contoh badan permintaan berikut mengacu pada percakapan yang sudah ada.
