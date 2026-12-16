@@ -100,10 +100,14 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 			Type         string     `json:"type"`
 			Text         string     `json:"text"`
 			ReplyTo      string     `json:"reply_to"`
+			ForwardFrom  string     `json:"forward_from"`
 			SendAt       *time.Time `json:"send_at,omitempty"`
 		}
 		keys := r.Header.Values("Idempotency-Key")
-		if len(keys) != 1 || readBody(r, &body) != nil || body.Type != "text" {
+		if len(keys) != 1 || readBody(r, &body) != nil ||
+			(body.Type != "text" && body.Type != "forward") ||
+			(body.Type == "text" && body.ForwardFrom != "") ||
+			(body.Type == "forward" && (body.ForwardFrom == "" || body.Text != "" || body.ReplyTo != "" || body.SendAt != nil)) {
 			chatError(w, chat.ErrInput)
 			return
 		}
@@ -113,7 +117,9 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 		}
 		var id string
 		var err error
-		if body.ReplyTo != "" {
+		if body.Type == "forward" {
+			id, err = s.QueueForward(r.Context(), c, body.Conversation, body.ForwardFrom, keys[0])
+		} else if body.ReplyTo != "" {
 			id, err = s.QueueReply(r.Context(), c, body.Conversation, body.Text, keys[0], body.ReplyTo, at)
 		} else {
 			id, err = s.Queue(r.Context(), c, body.Conversation, body.Text, keys[0], at)

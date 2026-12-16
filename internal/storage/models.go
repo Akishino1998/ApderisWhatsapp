@@ -160,6 +160,8 @@ type GatewayMessage struct {
 	DispatchRef       pgtype.UUID        `json:"dispatch_ref"`
 	Category          pgtype.Text        `json:"category"`
 	ReplyTo           pgtype.UUID        `json:"reply_to"`
+	ForwardFrom       pgtype.UUID        `json:"forward_from"`
+	ForwardRevision   pgtype.Int8        `json:"forward_revision"`
 }
 
 type GatewayMessageAction struct {

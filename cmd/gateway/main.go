@@ -140,7 +140,7 @@ func run(logger *slog.Logger) error {
 				if job.Reply != nil {
 					reply = &whatsapp.ReplyTarget{ID: job.Reply.ID, Sender: job.Reply.Sender, Text: job.Reply.Text}
 				}
-				_, attempted, err := sessions.SendWithReply(ctx, whatsapp.SessionScope{App: job.Scope.App, Tenant: job.Scope.Tenant, Account: job.Scope.Account}, job.JID, job.WAID, job.Body, reply)
+				_, attempted, err := sessions.SendText(ctx, whatsapp.SessionScope{App: job.Scope.App, Tenant: job.Scope.Tenant, Account: job.Scope.Account}, job.JID, job.WAID, job.Body, reply, job.ForwardFrom != "")
 				return attempted, err
 			}, func(code string) { logger.Warn(code) })
 		}()

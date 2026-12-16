@@ -41,6 +41,7 @@ type sendCommand struct {
 	ctx           context.Context
 	jid, id, body string
 	reply         *ReplyTarget
+	forward       bool
 	action        *MessageAction
 	result        chan sendResult
 }
@@ -368,6 +369,13 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 						sendCtx, cancel := context.WithCancel(cmd.ctx)
 						stop := context.AfterFunc(ctx, cancel)
 						message := &waE2E.Message{Conversation: proto.String(cmd.body)}
+						if cmd.forward {
+							message = &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+								Text: proto.String(cmd.body), ContextInfo: &waE2E.ContextInfo{
+									IsForwarded: proto.Bool(true), ForwardingScore: proto.Uint32(1),
+								},
+							}}
+						}
 						if cmd.reply != nil {
 							participant := cmd.reply.Sender
 							if participant == "self" && client.Store.ID != nil {
@@ -565,20 +573,24 @@ func (s *Sessions) Send(ctx context.Context, scope SessionScope, jid, id, body s
 }
 
 func (s *Sessions) SendWithReply(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget) (time.Time, bool, error) {
-	return s.sendMessage(ctx, scope, jid, id, body, reply, nil)
+	return s.SendText(ctx, scope, jid, id, body, reply, false)
+}
+
+func (s *Sessions) SendText(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget, forward bool) (time.Time, bool, error) {
+	return s.sendMessage(ctx, scope, jid, id, body, reply, forward, nil)
 }
 
 func (s *Sessions) SendAction(ctx context.Context, scope SessionScope, jid, id string, action *MessageAction) (time.Time, bool, error) {
-	return s.sendMessage(ctx, scope, jid, id, "", nil, action)
+	return s.sendMessage(ctx, scope, jid, id, "", nil, false, action)
 }
 
-func (s *Sessions) sendMessage(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget, action *MessageAction) (time.Time, bool, error) {
+func (s *Sessions) sendMessage(ctx context.Context, scope SessionScope, jid, id, body string, reply *ReplyTarget, forward bool, action *MessageAction) (time.Time, bool, error) {
 	value, ok := s.controls.Load(scope)
 	if !ok {
 		return time.Time{}, false, ErrSessionUnavailable
 	}
 	w := value.(*sessionWorker)
-	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, reply: reply, action: action, result: make(chan sendResult, 1)}
+	cmd := sendCommand{ctx: ctx, jid: jid, id: id, body: body, reply: reply, forward: forward, action: action, result: make(chan sendResult, 1)}
 	available := time.NewTimer(2 * time.Second)
 	defer available.Stop()
 	select {

@@ -571,4 +571,82 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if err != nil || updated.Kind != "revoked" || updated.Body != "" {
 		t.Fatal("revoke not applied", updated.Kind, updated.Body, err)
 	}
+	var destination, forwardOriginal string
+	err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO gateway.conversations(application_id,tenant_id,account_id,chat_jid,is_group,last_message_at)
+			VALUES($1,$2,$3,'12025550198@s.whatsapp.net',false,clock_timestamp()) RETURNING id::text`,
+			app, tenant, id).Scan(&destination); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,
+			wa_id,sender_ref,direction,source,body,business_at,status)
+			VALUES($1,$2,$3,$4,'forward-source','customer','inbound','whatsapp','forward text',clock_timestamp(),'received')
+			RETURNING id::text`, app, tenant, id, convs[0].ID).Scan(&forwardOriginal)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	forward, err := s.QueueForward(ctx, verified2, destination, forwardOriginal, "forward-key")
+	if err != nil {
+		t.Fatal("queue forward", err)
+	}
+	if replay, err := s.QueueForward(ctx, verified2, destination, forwardOriginal, "forward-key"); err != nil || replay != forward {
+		t.Fatal("forward idempotency", err)
+	}
+	if _, err := s.QueueForward(ctx, verified2, destination, own, "revoked-forward"); !errors.Is(err, chat.ErrNotFound) {
+		t.Fatal("revoked forward accepted", err)
+	}
+	forwardChanged, err := s.QueueForward(ctx, verified2, destination, forwardOriginal, "changed-forward")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A changed source must invalidate its queued forward.
+	err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE gateway.messages SET revision=revision+1 WHERE application_id=$1 AND id=$2`, app, forwardOriginal)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := s.QueueForward(ctx, verified2, destination, forwardOriginal, "fresh-forward")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forwardCtx, stopForward := context.WithTimeout(ctx, 20*time.Second)
+	doneForward := make(chan struct{})
+	defer func() { stopForward(); <-doneForward }()
+	go func() {
+		defer close(doneForward)
+		s.Run(forwardCtx, func(_ context.Context, j chat.Job) (bool, error) {
+			if j.ID == fresh && (j.ForwardFrom != forwardOriginal || j.Body != "forward text") {
+				t.Error("forward payload mismatch")
+			}
+			if j.ID == fresh {
+				echo := &events.Message{Info: types.MessageInfo{
+					MessageSource: types.MessageSource{Chat: types.NewJID("12025550198", types.DefaultUserServer), Sender: jid, IsFromMe: true},
+					ID:            types.MessageID(j.WAID), Timestamp: time.Now(),
+				}, Message: &waE2E.Message{Conversation: proto.String(j.Body)}}
+				if err := s.Ingest(forwardCtx, scope, echo); err != nil {
+					t.Error("forward echo", err)
+					return true, err
+				}
+			}
+			return true, nil
+		}, func(code string) { t.Error(code) })
+	}()
+	for forwardCtx.Err() == nil {
+		a, e := s.Message(ctx, verified2, fresh)
+		b, f := s.Message(ctx, verified2, forwardChanged)
+		if e != nil || f != nil {
+			t.Fatal(e, f)
+		}
+		if a.Status == "sent" && b.Status == "cancelled" {
+			if a.Body != "forward text" || b.Body != "" {
+				t.Fatal("forward persistence mismatch")
+			}
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("forward processing timed out")
 }
