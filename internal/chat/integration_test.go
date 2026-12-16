@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -217,7 +218,7 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 		t.Fatal("restricted read receipt", views, reads, err)
 	}
 	media := &events.Message{Info: types.MessageInfo{MessageSource: source, ID: "media-test", Timestamp: time.Now()},
-		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{DirectPath: proto.String("/media/test"), MediaKey: make([]byte, 32), FileSHA256: make([]byte, 32), FileEncSHA256: make([]byte, 32), FileLength: proto.Uint64(42)}}}
+		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{DirectPath: proto.String("/media/test"), MediaKey: make([]byte, 32), FileSHA256: make([]byte, 32), FileEncSHA256: make([]byte, 32), FileLength: proto.Uint64(5)}}}
 	if err = s.Ingest(ctx, scope, media); err != nil {
 		t.Fatal(err)
 	}
@@ -237,6 +238,25 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if _, err = s.Media(ctx, verified, mediaID); err != nil {
 		t.Fatal("media descriptor", err)
 	}
+	s.MediaDir = t.TempDir()
+	if err = s.CacheMedia(ctx, scope, mediaID, []byte("media")); err == nil {
+		t.Fatal("unconfigured media quota allowed persistence")
+	}
+	if err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO gateway.entitlements(application_id,tenant_id,version,max_accounts,media_bytes,effective_at) VALUES($1,$2,1,1,5,clock_timestamp())", app, tenant)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.CacheMedia(ctx, scope, mediaID, []byte("media")); err != nil {
+		t.Fatal("cache media", err)
+	}
+	if data, err := s.CachedMedia(ctx, scope, mediaID); err != nil || string(data) != "media" {
+		t.Fatal("cached media", err)
+	}
+	if err = s.CacheMedia(ctx, scope, mediaID, []byte("other")); err == nil {
+		t.Fatal("duplicate cache allowed")
+	}
 	media.Info.ID = "view-once-flag"
 	media.Message.ImageMessage.ViewOnce = proto.Bool(true)
 	if err = s.Ingest(ctx, scope, media); err != nil {
@@ -254,7 +274,7 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 		}
 	}
 	if err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "INSERT INTO gateway.entitlements(application_id,tenant_id,version,max_accounts,media_bytes,message_days,media_days,effective_at) VALUES($1,$2,1,1,0,1,1,clock_timestamp())", app, tenant); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO gateway.entitlements(application_id,tenant_id,version,max_accounts,media_bytes,message_days,media_days,effective_at) VALUES($1,$2,2,1,0,1,1,clock_timestamp())", app, tenant); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE gateway.messages SET business_at=clock_timestamp()-interval '2 days' WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", app, tenant, id, mediaID)
@@ -267,6 +287,12 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	}
 	if _, err = s.Media(ctx, verified, mediaID); !errors.Is(err, chat.ErrMediaUnavailable) {
 		t.Fatal("expired media available", err)
+	}
+	if err = s.SweepMediaCache(ctx, app); err != nil {
+		t.Fatal("media cache sweep", err)
+	}
+	if files, err := os.ReadDir(s.MediaDir); err != nil || len(files) != 0 {
+		t.Fatal("expired media file retained", err)
 	}
 	if _, err = webhook.Configure(ctx, db, app, ""); err != nil {
 		t.Fatal(err)
@@ -341,6 +367,26 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal("callback denied valid token", err)
 	}
+	if err = chat.ConfigureDispatch(ctx, db, app, callback.URL+"/dispatch"); err != nil {
+		t.Fatal(err)
+	}
+	dispatch := chat.Dispatch{Ref: uuid.NewString(), Recipient: "+12025550143", Text: "invoice notice", Category: "invoice"}
+	dispatchID, err := s.QueueDispatch(ctx, scope, dispatch)
+	if err != nil {
+		t.Fatal("queue dispatch", err)
+	}
+	if replay, err := s.QueueDispatch(ctx, scope, dispatch); err != nil || replay != dispatchID {
+		t.Fatal("dispatch idempotency", err)
+	}
+	changed := dispatch
+	changed.Text = "different"
+	if _, err = s.QueueDispatch(ctx, scope, changed); !errors.Is(err, chat.ErrConflict) {
+		t.Fatal("dispatch conflict", err)
+	}
+	dispatchJob := chat.Job{Scope: scope, DispatchRef: dispatch.Ref, Category: dispatch.Category, JID: "12025550143@s.whatsapp.net", Body: dispatch.Text}
+	if err = chat.AuthorizeDispatch(ctx, db, dispatchJob); err != nil {
+		t.Fatal("dispatch authorization", err)
+	}
 	scheduled, err := s.Queue(ctx, verified2, convs[0].ID, "later", "schedule-key", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal("schedule", err)
@@ -352,6 +398,9 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 		t.Fatal("repeat cancellation", err)
 	}
 	allowed.Store(false)
+	if err = chat.AuthorizeDispatch(ctx, db, dispatchJob); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("dispatch revocation ignored", err)
+	}
 	if _, err = access.Verify(ctx, db, token); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("callback revocation ignored", err)
 	}

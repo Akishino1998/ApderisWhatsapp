@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -78,7 +79,10 @@ func run(logger *slog.Logger) error {
 			return errors.New("konfigurasi kunci media tidak valid")
 		}
 	}
-	chats := &chat.Store{DB: db, MediaKey: key}
+	if cfg.MediaDir != "" && (!filepath.IsAbs(cfg.MediaDir) || os.MkdirAll(cfg.MediaDir, 0700) != nil) {
+		return errors.New("konfigurasi direktori media tidak valid")
+	}
+	chats := &chat.Store{DB: db, MediaKey: key, MediaDir: cfg.MediaDir}
 	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger, whatsapp.Handlers{Message: func(scope whatsapp.SessionScope, event *events.Message) {
 		ingest, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()

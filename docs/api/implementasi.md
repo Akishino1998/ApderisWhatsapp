@@ -18,6 +18,9 @@ masih berupa draf. Daftar berikut mencatat rute implementasi saat ini.
 | POST | /tenants/{tenant}/accounts/{account}/disconnect | Backend |
 | PUT | /browser-config | Backend |
 | PUT | /webhook-config | Backend |
+| PUT | /dispatch-config | Backend |
+| POST | /tenants/{tenant}/accounts/{account}/notifications | Backend |
+| GET | /tenants/{tenant}/accounts/{account}/conversations/{conversation}/identity | Backend |
 | POST | /webhook-deliveries/{event}/retry | Backend |
 | GET | /accounts/{account}/conversations | JWT |
 | GET | /accounts/{account}/conversations/{conversation}/messages | JWT |

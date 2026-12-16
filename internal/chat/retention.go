@@ -80,6 +80,9 @@ func (s *Store) RunRetention(ctx context.Context, warn func(string)) {
 			if err = s.SweepRetention(ctx, app); err != nil && ctx.Err() == nil {
 				warn("retention_sweep_failed")
 			}
+			if err = s.SweepMediaCache(ctx, app); err != nil && ctx.Err() == nil {
+				warn("media_cache_sweep_failed")
+			}
 		}
 		select {
 		case <-ctx.Done():

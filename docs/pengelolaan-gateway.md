@@ -39,7 +39,18 @@ export OWAFS_BACKUP_DIR='/path/backup'
 bash deployments/backup.sh
 ```
 
-Cadangan mencakup seluruh PostgreSQL, termasuk sesi dan descriptor media.
+Cadangan menghasilkan dump PostgreSQL dan arsip media terenkripsi dengan
+nama dasar yang sama. Simpan kedua berkas bersama. Media tersimpan pada volume
+`media_data` dan dienkripsi menggunakan `OWAFS_MEDIA_KEY`. Kuota
+`media_bytes` dihitung dari ukuran isi media per tenant. Jika kuota belum
+diatur atau penuh, unduhan tetap tersedia sementara selama sumber tersedia.
+Penghapusan descriptor membuat media tersimpan tidak dapat diakses. Pekerja
+retensi membersihkan berkas terenkripsi yang tidak lagi dirujuk setiap menit.
+
+Pencadangan daring berlangsung berurutan. Perubahan media selama pencadangan
+dapat membuat pasangan cadangan tidak lengkap. Latihan pemulihan memeriksa
+keberadaan berkas yang dirujuk dump. Untuk konsistensi penuh, gunakan snapshot
+terkoordinasi pada jendela pemeliharaan.
 Simpan salinan terenkripsi di luar VPS dan pantau jadwalnya. Salin konfigurasi
 rahasia deployment melalui penyimpanan rahasia terpisah. Isi `OWAFS_MEDIA_KEY`
 dengan 32 byte acak dalam Base64 sebelum menerima media. Tanpa nilai ini,
@@ -52,7 +63,8 @@ export OWAFS_BACKUP_IDENTITY='/path/identity.txt'
 bash deployments/restore-drill.sh /path/backup/owafs-YYYYMMDDTHHMMSSZ.age
 ```
 
-Latihan membuat PostgreSQL sementara tanpa jaringan dan tanpa gateway.
+Latihan memakai dump dan berkas `.media.tar.age` pendamping jika ada media
+tersimpan. Latihan membuat PostgreSQL sementara tanpa jaringan dan tanpa gateway.
 Kontainer sementara dibersihkan setelah latihan. Catat durasi dan verifikasi
 RPO satu jam serta RTO dua jam melalui latihan di staging.
 

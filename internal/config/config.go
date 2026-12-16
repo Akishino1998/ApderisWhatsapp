@@ -16,6 +16,7 @@ type Config struct {
 	AdminUser, AdminPasswordHash, AdminTOTPSecret, AdminAllowedIPs, AdminTrustedProxies string
 	AlertEndpoint                                                                       string
 	MediaKey                                                                            string
+	MediaDir                                                                            string
 }
 
 func Load() (Config, error) {
@@ -56,5 +57,6 @@ func Load() (Config, error) {
 		AdminTrustedProxies: value("OWAFS_ADMIN_TRUSTED_PROXIES", ""),
 		AlertEndpoint:       value("OWAFS_ALERT_ENDPOINT", ""),
 		MediaKey:            value("OWAFS_MEDIA_KEY", ""),
+		MediaDir:            value("OWAFS_MEDIA_DIR", ""),
 	}, nil
 }

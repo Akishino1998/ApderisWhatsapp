@@ -7,7 +7,9 @@ Halaman lokal APDERIS tersedia di `/whatsapp/gateway`. Integrasi memakai izin
 ## Konfigurasi
 
 1. Terapkan migrasi gateway dan migrasi APDERIS
-   `2026_12_17_000001_create_whatsapp_gateway_access_versions.php`.
+   `2026_12_17_000001_create_whatsapp_gateway_access_versions.php`,
+   lalu migrasi event, layanan pelanggan, pengiriman bisnis, dan preferensi tautan
+   sesuai urutan di log migrasi APDERIS.
    Ikuti daftar migrasi hosting di APDERIS. Aktifkan izin melalui seeder
    WhatsAppInboxPermissionSeeder sesuai prosedur deployment.
 2. Buat pasangan kunci Ed25519 di lingkungan aman. Simpan seed privat
@@ -25,6 +27,11 @@ Halaman lokal APDERIS tersedia di `/whatsapp/gateway`. Integrasi memakai izin
 5. Buka halaman gateway sebagai pemilik atau staf berizin. Hubungkan
    nomor uji melalui QR atau kode. Buka akun yang sama di dua sesi
    pengguna. Cabut izin salah satu pengguna dan pastikan koneksinya ditutup.
+
+Konfigurasikan webhook event dan jadwal scheduler APDERIS. Untuk pengiriman
+bisnis, panggil `PUT /v1/dispatch-config` dengan `authorization_url` berupa
+URL HTTPS lengkap `/api/whatsapp-gateway/dispatch-authorization` pada APDERIS.
+Gateway memeriksa persetujuan dan relevansi sebelum setiap upaya kirim.
 
 JWT berlaku lima menit. Callback memakai HMAC-SHA256 dengan kunci berupa
 hash SHA-256 biner dari API key aplikasi. Gateway menandatangani

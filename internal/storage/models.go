@@ -95,6 +95,11 @@ type GatewayConversation struct {
 	LastMessageAt pgtype.Timestamptz `json:"last_message_at"`
 }
 
+type GatewayDispatchConfig struct {
+	ApplicationID    pgtype.UUID `json:"application_id"`
+	AuthorizationUrl string      `json:"authorization_url"`
+}
+
 type GatewayEntitlement struct {
 	ApplicationID     pgtype.UUID        `json:"application_id"`
 	TenantID          pgtype.UUID        `json:"tenant_id"`
@@ -106,6 +111,16 @@ type GatewayEntitlement struct {
 	EffectiveAt       pgtype.Timestamptz `json:"effective_at"`
 	DowngradeDeadline pgtype.Timestamptz `json:"downgrade_deadline"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type GatewayMediaCache struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	MessageID     pgtype.UUID        `json:"message_id"`
+	FileID        pgtype.UUID        `json:"file_id"`
+	ByteLength    int64              `json:"byte_length"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
 type GatewayMediaDescriptor struct {
@@ -142,6 +157,8 @@ type GatewayMessage struct {
 	ContentKind       string             `json:"content_kind"`
 	MutationAt        pgtype.Timestamptz `json:"mutation_at"`
 	SentAt            pgtype.Timestamptz `json:"sent_at"`
+	DispatchRef       pgtype.UUID        `json:"dispatch_ref"`
+	Category          pgtype.Text        `json:"category"`
 }
 
 type GatewayMessageReceipt struct {

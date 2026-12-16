@@ -70,6 +70,9 @@ services:
       OWAFS_ADMIN_TRUSTED_PROXIES: ${OWAFS_ADMIN_TRUSTED_PROXIES:-}
       OWAFS_ALERT_ENDPOINT: ${OWAFS_ALERT_ENDPOINT:-}
       OWAFS_MEDIA_KEY: ${OWAFS_MEDIA_KEY:-}
+      OWAFS_MEDIA_DIR: /var/lib/owafs/media
+    volumes:
+      - media_data:/var/lib/owafs/media
     ports:
       - "127.0.0.1:${OWAFS_PORT:-8080}:8080"
     healthcheck:
@@ -80,3 +83,4 @@ services:
 
 volumes:
   postgres_data:
+  media_data:

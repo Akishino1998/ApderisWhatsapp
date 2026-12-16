@@ -53,6 +53,7 @@ type Job struct {
 	Group                             bool
 	Scheduled                         bool
 	Authorization                     access.Claims
+	DispatchRef, Category             string
 }
 
 func status(ctx context.Context, tx pgx.Tx, n Scope, j Job, state string) error {
@@ -69,9 +70,10 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 		var j Job
 		j.Scope.App = app
 		var auth []byte
+		var dispatch, category *string
 		var state string
 		var expired, active bool
-		err := tx.QueryRow(ctx, "SELECT m.tenant_id,m.account_id,m.id::text,m.conversation_id::text,c.chat_jid,m.wa_id,m.body,c.is_group,m.auth_claims,m.status,m.expires_at<=clock_timestamp(),a.ownership_state='active' FROM gateway.messages m JOIN gateway.conversations c ON c.application_id=m.application_id AND c.tenant_id=m.tenant_id AND c.account_id=m.account_id AND c.id=m.conversation_id JOIN gateway.accounts a ON a.application_id=m.application_id AND a.tenant_id=m.tenant_id AND a.id=m.account_id WHERE m.application_id=$1 AND ((m.status IN ('queued','scheduled') AND m.available_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM gateway.messages busy WHERE busy.application_id=m.application_id AND busy.tenant_id=m.tenant_id AND busy.account_id=m.account_id AND busy.status='sending')) OR (m.status='sending' AND m.started_at<clock_timestamp()-interval '2 minutes')) ORDER BY m.business_at,m.id FOR UPDATE OF m SKIP LOCKED LIMIT 1", app).Scan(&j.Scope.Tenant, &j.Scope.Account, &j.ID, &j.Conversation, &j.JID, &j.WAID, &j.Body, &j.Group, &auth, &state, &expired, &active)
+		err := tx.QueryRow(ctx, "SELECT m.tenant_id,m.account_id,m.id::text,m.conversation_id::text,c.chat_jid,m.wa_id,m.body,c.is_group,m.auth_claims,m.status,m.expires_at<=clock_timestamp(),a.ownership_state='active',m.dispatch_ref::text,m.category FROM gateway.messages m JOIN gateway.conversations c ON c.application_id=m.application_id AND c.tenant_id=m.tenant_id AND c.account_id=m.account_id AND c.id=m.conversation_id JOIN gateway.accounts a ON a.application_id=m.application_id AND a.tenant_id=m.tenant_id AND a.id=m.account_id WHERE m.application_id=$1 AND ((m.status IN ('queued','scheduled') AND m.available_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM gateway.messages busy WHERE busy.application_id=m.application_id AND busy.tenant_id=m.tenant_id AND busy.account_id=m.account_id AND busy.status='sending')) OR (m.status='sending' AND m.started_at<clock_timestamp()-interval '2 minutes')) ORDER BY m.business_at,m.id FOR UPDATE OF m SKIP LOCKED LIMIT 1", app).Scan(&j.Scope.Tenant, &j.Scope.Account, &j.ID, &j.Conversation, &j.JID, &j.WAID, &j.Body, &j.Group, &auth, &state, &expired, &active, &dispatch, &category)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -97,14 +99,18 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 		next := "sending"
 		var c access.Claims
 		j.Scheduled = state == "scheduled"
+		if dispatch != nil && category != nil {
+			j.DispatchRef = *dispatch
+			j.Category = *category
+		}
 		check := access.Check
 		if j.Scheduled {
 			check = access.CheckGrant
 		}
 		if expired {
 			next = "expired"
-		} else if !active || json.Unmarshal(auth, &c) != nil || ScopeOf(c) != j.Scope || !c.Has("whatsapp.send") ||
-			(j.Group && !c.Has("whatsapp.group")) || (j.Scheduled && !access.HasIntrospection(ctx, tx, app)) || check(ctx, tx, c) != nil {
+		} else if !active || (j.DispatchRef == "" && (json.Unmarshal(auth, &c) != nil || ScopeOf(c) != j.Scope || !c.Has("whatsapp.send") ||
+			(j.Group && !c.Has("whatsapp.group")) || (j.Scheduled && !access.HasIntrospection(ctx, tx, app)) || check(ctx, tx, c) != nil)) {
 			next = "cancelled"
 		}
 		tag, err := tx.Exec(ctx, "UPDATE gateway.messages SET status=$5,revision=revision+1,started_at=CASE WHEN $5='sending' THEN clock_timestamp() ELSE NULL END WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4 AND status=$6", app, j.Scope.Tenant, j.Scope.Account, j.ID, next, state)
@@ -148,7 +154,13 @@ func (s *Store) Run(ctx context.Context, send func(context.Context, Job) (bool, 
 			if j == nil {
 				continue
 			}
-			if err := access.Introspect(ctx, s.DB, j.Authorization, j.Scheduled); err != nil {
+			var authorizationErr error
+			if j.DispatchRef != "" {
+				authorizationErr = AuthorizeDispatch(ctx, s.DB, *j)
+			} else {
+				authorizationErr = access.Introspect(ctx, s.DB, j.Authorization, j.Scheduled)
+			}
+			if err := authorizationErr; err != nil {
 				state := "queued"
 				if j.Scheduled {
 					state = "scheduled"

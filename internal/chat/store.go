@@ -26,6 +26,7 @@ var ErrNotFound = errors.New("message_not_found")
 type Store struct {
 	DB       *pgxpool.Pool
 	MediaKey []byte
+	MediaDir string
 }
 type Scope struct{ App, Tenant, Account pgtype.UUID }
 
@@ -68,11 +69,16 @@ func emit(ctx context.Context, tx pgx.Tx, scope Scope, group bool, kind string, 
 			fields["actor_ref"] = *actor
 		}
 		var sent *time.Time
-		if err := tx.QueryRow(ctx, "SELECT sent_at FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", scope.App, scope.Tenant, scope.Account, id).Scan(&sent); err != nil {
+		var dispatch, category *string
+		if err := tx.QueryRow(ctx, "SELECT sent_at,dispatch_ref::text,category FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", scope.App, scope.Tenant, scope.Account, id).Scan(&sent, &dispatch, &category); err != nil {
 			return err
 		}
 		if sent != nil {
 			fields["sent_at"] = *sent
+		}
+		if dispatch != nil && category != nil {
+			fields["dispatch_ref"] = *dispatch
+			fields["category"] = *category
 		}
 	}
 	raw, err := json.Marshal(fields)

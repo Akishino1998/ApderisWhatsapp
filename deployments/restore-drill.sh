@@ -21,4 +21,14 @@ age --decrypt -i "$OWAFS_BACKUP_IDENTITY" "$1" |
   docker exec -i "$name" pg_restore -U postgres -d owafs_drill --exit-on-error --no-owner --no-acl
 docker exec "$name" psql -X -v ON_ERROR_STOP=1 -U postgres -d owafs_drill -c \
   "DO \$\$ BEGIN IF to_regclass('gateway.accounts') IS NULL OR to_regclass('gateway.messages') IS NULL OR to_regnamespace('whatsmeow') IS NULL THEN RAISE EXCEPTION 'Incomplete restore'; END IF; END \$\$;" >/dev/null
+count=$(docker exec "$name" psql -XAt -U postgres -d owafs_drill -c "SELECT count(*) FROM gateway.media_cache" 2>/dev/null || true)
+if [ "${count:-0}" -gt 0 ]; then
+  test -f "$1.media.tar.age"
+  docker exec "$name" mkdir -p /tmp/owafs-media
+  age --decrypt -i "$OWAFS_BACKUP_IDENTITY" "$1.media.tar.age" |
+    docker exec -i "$name" tar -C /tmp/owafs-media -xf -
+  docker exec "$name" psql -XAt -U postgres -d owafs_drill -c \
+    "SELECT application_id::text || '_' || file_id::text || '.media' FROM gateway.media_cache" |
+    docker exec -i "$name" sh -c 'while IFS= read -r file; do test -f "/tmp/owafs-media/$file" || exit 1; done'
+fi
 printf 'Restore drill complete in %ss\n' "$(( $(date +%s) - start ))"

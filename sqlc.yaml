@@ -19,6 +19,8 @@ sql:
       - db/migrations/V15__message_sent_at.sql
       - db/migrations/V16__media_descriptors.sql
       - db/migrations/V17__message_search.sql
+      - db/migrations/V18__business_dispatch.sql
+      - db/migrations/V19__media_cache.sql
     queries: db/queries
     gen:
       go:
