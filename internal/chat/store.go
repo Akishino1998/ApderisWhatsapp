@@ -51,6 +51,7 @@ func emit(ctx context.Context, tx pgx.Tx, scope Scope, group bool, kind string, 
 			fields[k] = value
 		}
 	}
+	fields["is_group"] = group
 	if id, ok := fields["message_id"].(string); ok {
 		var revision int64
 		var source, direction string
@@ -86,10 +87,15 @@ func validBody(body string) bool {
 	return utf8.ValidString(body) && len(body) <= 65536 && strings.TrimSpace(body) != "" && !strings.ContainsRune(body, 0)
 }
 
-// Ingest accepts ordinary text messages. Restricted and expiring content is
-// deliberately left to the media and retention implementation.
+// Ingest stores text or a content marker. Restricted content is never archived.
 func (s *Store) Ingest(ctx context.Context, scope Scope, e *events.Message) error {
-	if e == nil || e.Message == nil || e.IsEphemeral || e.IsViewOnce || e.IsViewOnceV2 || e.IsViewOnceV2Extension || e.IsEdit || e.SourceWebMsg != nil {
+	if e == nil || e.Message == nil || e.SourceWebMsg != nil {
+		return nil
+	}
+	if handled, err := s.mutate(ctx, scope, e); handled {
+		return err
+	}
+	if e.IsEdit {
 		return nil
 	}
 	jid := e.Info.Chat.ToNonAD()
@@ -100,8 +106,12 @@ func (s *Store) Ingest(ctx context.Context, scope Scope, e *events.Message) erro
 	if body == "" {
 		body = e.Message.GetExtendedTextMessage().GetText()
 	}
-	if !validBody(body) || e.Info.ID == "" || e.Info.Timestamp.IsZero() {
+	kind := contentKind(e)
+	if kind == "" || (kind == "text" && !validBody(body)) || e.Info.ID == "" || e.Info.Timestamp.IsZero() {
 		return nil
+	}
+	if kind != "text" {
+		body = ""
 	}
 	sender, direction, status := e.Info.Sender.ToNonAD().String(), "inbound", "received"
 	if e.Info.IsFromMe {
@@ -118,7 +128,7 @@ func (s *Store) Ingest(ctx context.Context, scope Scope, e *events.Message) erro
 			return err
 		}
 		var message string
-		err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,body,business_at,status) VALUES($1,$2,$3,$4,$5,$6,$7,'whatsapp',$8,$9,$10) ON CONFLICT(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref) DO NOTHING RETURNING id::text", scope.App, scope.Tenant, scope.Account, conv, string(e.Info.ID), sender, direction, body, e.Info.Timestamp, status).Scan(&message)
+		err = tx.QueryRow(ctx, "INSERT INTO gateway.messages(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref,direction,source,body,business_at,status,content_kind) VALUES($1,$2,$3,$4,$5,$6,$7,'whatsapp',$8,$9,$10,$11) ON CONFLICT(application_id,tenant_id,account_id,conversation_id,wa_id,sender_ref) DO NOTHING RETURNING id::text", scope.App, scope.Tenant, scope.Account, conv, string(e.Info.ID), sender, direction, body, e.Info.Timestamp, status, kind).Scan(&message)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A matching outgoing echo can resolve a previously uncertain send.
 			if direction == "outbound" {
@@ -147,26 +157,29 @@ type Message struct {
 	Source       string    `json:"source"`
 	Status       string    `json:"status"`
 	At           time.Time `json:"business_at"`
+	Kind         string    `json:"content_kind"`
+	Viewed       bool      `json:"viewed"`
 }
 
 type Conversation struct {
-	ID    string    `json:"conversation_id"`
-	Peer  string    `json:"peer"`
-	Group bool      `json:"is_group"`
-	At    time.Time `json:"last_message_at"`
+	ID     string    `json:"conversation_id"`
+	Peer   string    `json:"peer"`
+	Group  bool      `json:"is_group"`
+	At     time.Time `json:"last_message_at"`
+	Unread int64     `json:"unread_count"`
 }
 
 func (s *Store) Conversations(ctx context.Context, c access.Claims) ([]Conversation, error) {
 	out := []Conversation{}
 	err := s.user(ctx, c, func(tx pgx.Tx, n Scope) error {
-		rows, err := tx.Query(ctx, "SELECT id::text,chat_jid,is_group,last_message_at FROM gateway.conversations WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND (NOT is_group OR $4) ORDER BY last_message_at DESC,id DESC LIMIT 200", n.App, n.Tenant, n.Account, c.Has("whatsapp.group"))
+		rows, err := tx.Query(ctx, "SELECT v.id::text,v.chat_jid,v.is_group,v.last_message_at,(SELECT count(*) FROM gateway.messages m WHERE m.application_id=v.application_id AND m.tenant_id=v.tenant_id AND m.account_id=v.account_id AND m.conversation_id=v.id AND m.direction='inbound' AND NOT EXISTS(SELECT 1 FROM gateway.message_views r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id AND r.user_ref=$5)) FROM gateway.conversations v WHERE v.application_id=$1 AND v.tenant_id=$2 AND v.account_id=$3 AND (NOT v.is_group OR $4) ORDER BY v.last_message_at DESC,v.id DESC LIMIT 200", n.App, n.Tenant, n.Account, c.Has("whatsapp.group"), c.User)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var v Conversation
-			if err := rows.Scan(&v.ID, &v.Peer, &v.Group, &v.At); err != nil {
+			if err := rows.Scan(&v.ID, &v.Peer, &v.Group, &v.At, &v.Unread); err != nil {
 				return err
 			}
 			out = append(out, v)
@@ -192,14 +205,14 @@ func (s *Store) History(ctx context.Context, c access.Claims, conv string, befor
 		if !visible {
 			return ErrNotFound
 		}
-		rows, err := tx.Query(ctx, "SELECT id::text,conversation_id::text,body,direction,source,status,business_at FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND business_at<$5 ORDER BY business_at DESC,id DESC LIMIT 100", n.App, n.Tenant, n.Account, conv, before)
+		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind,EXISTS(SELECT 1 FROM gateway.message_views r WHERE r.application_id=m.application_id AND r.tenant_id=m.tenant_id AND r.account_id=m.account_id AND r.message_id=m.id AND r.user_ref=$6) FROM gateway.messages m WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.conversation_id=$4 AND m.business_at<$5 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, conv, before, c.User)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var m Message
-			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At); err != nil {
+			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind, &m.Viewed); err != nil {
 				return err
 			}
 			out = append(out, m)
@@ -284,7 +297,7 @@ func (s *Store) Message(ctx context.Context, c access.Claims, id string) (Messag
 		return m, ErrInput
 	}
 	err := s.user(ctx, c, func(tx pgx.Tx, n Scope) error {
-		err := tx.QueryRow(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at FROM gateway.messages m JOIN gateway.conversations v ON v.application_id=m.application_id AND v.tenant_id=m.tenant_id AND v.account_id=m.account_id AND v.id=m.conversation_id WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.id=$4 AND (NOT v.is_group OR $5)", n.App, n.Tenant, n.Account, id, c.Has("whatsapp.group")).Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At)
+		err := tx.QueryRow(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind FROM gateway.messages m JOIN gateway.conversations v ON v.application_id=m.application_id AND v.tenant_id=m.tenant_id AND v.account_id=m.account_id AND v.id=m.conversation_id WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND m.id=$4 AND (NOT v.is_group OR $5)", n.App, n.Tenant, n.Account, id, c.Has("whatsapp.group")).Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -299,14 +312,14 @@ func (s *Store) Search(ctx context.Context, c access.Claims, term string) ([]Mes
 	}
 	out := []Message{}
 	err := s.user(ctx, c, func(tx pgx.Tx, n Scope) error {
-		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at FROM gateway.messages m JOIN gateway.conversations v ON v.application_id=m.application_id AND v.tenant_id=m.tenant_id AND v.account_id=m.account_id AND v.id=m.conversation_id WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND (NOT v.is_group OR $4) AND strpos(lower(m.body),lower($5))>0 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, c.Has("whatsapp.group"), term)
+		rows, err := tx.Query(ctx, "SELECT m.id::text,m.conversation_id::text,m.body,m.direction,m.source,m.status,m.business_at,m.content_kind FROM gateway.messages m JOIN gateway.conversations v ON v.application_id=m.application_id AND v.tenant_id=m.tenant_id AND v.account_id=m.account_id AND v.id=m.conversation_id WHERE m.application_id=$1 AND m.tenant_id=$2 AND m.account_id=$3 AND (NOT v.is_group OR $4) AND m.content_kind='text' AND strpos(lower(m.body),lower($5))>0 ORDER BY m.business_at DESC,m.id DESC LIMIT 100", n.App, n.Tenant, n.Account, c.Has("whatsapp.group"), term)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var m Message
-			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At); err != nil {
+			if err := rows.Scan(&m.ID, &m.Conversation, &m.Body, &m.Direction, &m.Source, &m.Status, &m.At, &m.Kind); err != nil {
 				return err
 			}
 			out = append(out, m)

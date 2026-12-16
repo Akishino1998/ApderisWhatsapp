@@ -82,10 +82,18 @@ func (s *Store) claim(ctx context.Context, app pgtype.UUID) (*Job, error) {
 			return status(ctx, tx, j.Scope, j, "unknown")
 		}
 		var locked, busy bool
-		if err:=tx.QueryRow(ctx,"SELECT pg_try_advisory_xact_lock(hashtextextended($1,2))",j.Scope.App.String()+":"+j.Scope.Tenant.String()+":"+j.Scope.Account.String()).Scan(&locked); err!=nil { return err }
-		if !locked { return nil }
-		if err:=tx.QueryRow(ctx,"SELECT EXISTS(SELECT 1 FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND status='sending')",j.Scope.App,j.Scope.Tenant,j.Scope.Account).Scan(&busy); err!=nil { return err }
-		if busy { return nil }
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended($1,2))", j.Scope.App.String()+":"+j.Scope.Tenant.String()+":"+j.Scope.Account.String()).Scan(&locked); err != nil {
+			return err
+		}
+		if !locked {
+			return nil
+		}
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND status='sending')", j.Scope.App, j.Scope.Tenant, j.Scope.Account).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return nil
+		}
 		next := "sending"
 		var c access.Claims
 		j.Scheduled = state == "scheduled"

@@ -81,6 +81,13 @@ func run(logger *slog.Logger) error {
 	queueWorkers.Add(1)
 	go func() {
 		defer queueWorkers.Done()
+		chats.RunReads(ctx, func(ctx context.Context, j chat.ReadJob) error {
+			return sessions.MarkRead(ctx, whatsapp.SessionScope{App: j.Scope.App, Tenant: j.Scope.Tenant, Account: j.Scope.Account}, j.Chat, j.Sender, j.WAID)
+		}, func(code string) { logger.Warn(code) })
+	}()
+	queueWorkers.Add(1)
+	go func() {
+		defer queueWorkers.Done()
 		webhook.Run(ctx, db, func(code string) { logger.Warn(code) })
 	}()
 	for i := 0; i < 4; i++ {

@@ -23,6 +23,28 @@ import (
 
 var ErrUnavailable = errors.New("access_verification_unavailable")
 
+// VerifyReadGrant rechecks a stored view action before sending a receipt.
+func VerifyReadGrant(ctx context.Context, db *pgxpool.Pool, c Claims) error {
+	a, t, n, ok := c.IDs()
+	if !ok || !c.Has("whatsapp.view") {
+		return ErrDenied
+	}
+	err := Scoped(ctx, db, a, func(tx pgx.Tx) error {
+		if err := Check(ctx, tx, c); err != nil {
+			return err
+		}
+		var active bool
+		if err := tx.QueryRow(ctx, "SELECT ownership_state='active' FROM gateway.accounts WHERE application_id=$1 AND tenant_id=$2 AND id=$3", a, t, n).Scan(&active); err != nil || !active {
+			return ErrDenied
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return Introspect(ctx, db, c)
+}
+
 func HasIntrospection(ctx context.Context, tx pgx.Tx, app pgtype.UUID) bool {
 	var configured bool
 	return tx.QueryRow(ctx, "SELECT introspection_url IS NOT NULL FROM gateway.browser_config WHERE application_id=$1", app).Scan(&configured) == nil && configured

@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -152,6 +153,68 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 		return tx.QueryRow(ctx, "SELECT count(*) FROM gateway.webhook_deliveries WHERE application_id=$1 AND endpoint_id=$2 AND event_id=$3", app, endpoint, changes[0].ID).Scan(&deliveries)
 	}); err != nil || deliveries != 1 {
 		t.Fatal("missing transactional delivery", deliveries, err)
+	}
+	jid := types.NewJID("12025550142", types.DefaultUserServer)
+	source := types.MessageSource{Chat: jid, Sender: jid}
+	original := &events.Message{Info: types.MessageInfo{MessageSource: source, ID: "12025550142", Timestamp: time.Now()}, Message: &waE2E.Message{Conversation: proto.String("hello")}}
+	change := func(kind waE2E.ProtocolMessage_Type, id, text string) *events.Message {
+		p := &waE2E.ProtocolMessage{Type: kind.Enum(), Key: &waCommon.MessageKey{ID: proto.String(id), RemoteJID: proto.String(jid.String())}}
+		if kind == waE2E.ProtocolMessage_MESSAGE_EDIT {
+			p.EditedMessage = &waE2E.Message{Conversation: proto.String(text)}
+		}
+		return &events.Message{Info: types.MessageInfo{MessageSource: source, Timestamp: time.Now()}, Message: &waE2E.Message{ProtocolMessage: p}}
+	}
+	if err = s.Ingest(ctx, scope, change(waE2E.ProtocolMessage_MESSAGE_EDIT, "12025550142", "edited secret")); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.Search(ctx, verified, "edited secret"); err != nil || len(found) != 1 {
+		t.Fatal("edit not searchable", found, err)
+	}
+	if err = s.Ingest(ctx, scope, change(waE2E.ProtocolMessage_REVOKE, "12025550142", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Ingest(ctx, scope, original); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.Search(ctx, verified, "edited secret"); err != nil || len(found) != 0 {
+		t.Fatal("revoked content retained", found, err)
+	}
+	if found, err := s.Search(ctx, verified, "hello"); err != nil || len(found) != 0 {
+		t.Fatal("replayed content restored", found, err)
+	}
+	restricted := &events.Message{Info: types.MessageInfo{MessageSource: source, ID: "restricted", Timestamp: time.Now()}, IsViewOnce: true, Message: &waE2E.Message{Conversation: proto.String("private secret")}}
+	if err = s.Ingest(ctx, scope, restricted); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.Search(ctx, verified, "private secret"); err != nil || len(found) != 0 {
+		t.Fatal("restricted content indexed", found, err)
+	}
+	history, err := s.History(ctx, verified, convs[0].ID, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restrictedID string
+	for _, m := range history {
+		if m.Kind == "view_once" {
+			restrictedID = m.ID
+		}
+	}
+	if restrictedID == "" {
+		t.Fatal("missing restricted marker")
+	}
+	for i := 0; i < 2; i++ {
+		if err = s.Viewed(ctx, verified, convs[0].ID, []string{restrictedID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var views, reads int
+	if err = access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM gateway.message_views WHERE application_id=$1 AND message_id=$2", app, restrictedID).Scan(&views); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "SELECT count(*) FROM gateway.read_jobs WHERE application_id=$1 AND message_id=$2", app, restrictedID).Scan(&reads)
+	}); err != nil || views != 1 || reads != 0 {
+		t.Fatal("restricted read receipt", views, reads, err)
 	}
 	if _, err = webhook.Configure(ctx, db, app, ""); err != nil {
 		t.Fatal(err)

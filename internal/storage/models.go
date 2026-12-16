@@ -130,6 +130,8 @@ type GatewayMessage struct {
 	StartedAt         pgtype.Timestamptz `json:"started_at"`
 	Revision          int64              `json:"revision"`
 	AvailableAt       pgtype.Timestamptz `json:"available_at"`
+	ContentKind       string             `json:"content_kind"`
+	MutationAt        pgtype.Timestamptz `json:"mutation_at"`
 }
 
 type GatewayMessageReceipt struct {
@@ -142,11 +144,31 @@ type GatewayMessageReceipt struct {
 	ObservedAt    pgtype.Timestamptz `json:"observed_at"`
 }
 
+type GatewayMessageView struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	MessageID     pgtype.UUID        `json:"message_id"`
+	UserRef       string             `json:"user_ref"`
+	ViewedAt      pgtype.Timestamptz `json:"viewed_at"`
+}
+
 type GatewayPermissionVersion struct {
 	ApplicationID pgtype.UUID `json:"application_id"`
 	TenantID      pgtype.UUID `json:"tenant_id"`
 	UserRef       string      `json:"user_ref"`
 	MinVersion    int64       `json:"min_version"`
+}
+
+type GatewayReadJob struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	MessageID     pgtype.UUID        `json:"message_id"`
+	Claims        []byte             `json:"claims"`
+	Attempts      int32              `json:"attempts"`
+	AvailableAt   pgtype.Timestamptz `json:"available_at"`
+	Done          bool               `json:"done"`
 }
 
 type GatewayRealtimeTicket struct {

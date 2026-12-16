@@ -14,6 +14,8 @@ sql:
       - db/migrations/V10__webhook_delivery.sql
       - db/migrations/V11__scheduled_messages.sql
       - db/migrations/V12__message_receipts.sql
+      - db/migrations/V13__message_privacy.sql
+      - db/migrations/V14__message_read_positions.sql
     queries: db/queries
     gen:
       go:

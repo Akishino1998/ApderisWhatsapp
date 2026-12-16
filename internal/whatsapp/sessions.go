@@ -27,6 +27,13 @@ type sessionWorker struct {
 	done     chan struct{}
 	commands chan logoutCommand
 	sends    chan sendCommand
+	reads    chan readCommand
+}
+
+type readCommand struct {
+	ctx              context.Context
+	chat, sender, id string
+	result           chan error
 }
 
 type sendCommand struct {
@@ -199,7 +206,7 @@ func (s *Sessions) run() {
 				continue
 			}
 			ctx, cancel := context.WithCancel(s.ctx)
-			w := &sessionWorker{cancel: cancel, done: make(chan struct{}), commands: make(chan logoutCommand), sends: make(chan sendCommand)}
+			w := &sessionWorker{cancel: cancel, done: make(chan struct{}), commands: make(chan logoutCommand), sends: make(chan sendCommand), reads: make(chan readCommand)}
 			s.workers[scope] = w
 			s.controls.Store(scope, w)
 			go func(scope SessionScope, w *sessionWorker) {
@@ -310,6 +317,19 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 					select {
 					case <-ctx.Done():
 						waiting = false
+					case cmd := <-w.reads:
+						chat, e1 := types.ParseJID(cmd.chat)
+						sender, e2 := types.ParseJID(cmd.sender)
+						if e1 != nil || e2 != nil || !client.IsLoggedIn() || cmd.ctx.Err() != nil {
+							cmd.result <- ErrSessionUnavailable
+							continue
+						}
+						readCtx, cancel := context.WithTimeout(cmd.ctx, 5*time.Second)
+						stop := context.AfterFunc(ctx, cancel)
+						err := client.MarkRead(readCtx, []types.MessageID{types.MessageID(cmd.id)}, time.Now(), chat, sender)
+						stop()
+						cancel()
+						cmd.result <- err
 					case cmd := <-w.sends:
 						jid, parseErr := types.ParseJID(cmd.jid)
 						if parseErr != nil || !client.IsLoggedIn() || cmd.ctx.Err() != nil {
@@ -409,6 +429,31 @@ func waitSession(ctx context.Context, d time.Duration) bool {
 
 func (s *Sessions) Close() {
 	s.once.Do(func() { s.cancel(); <-s.done })
+}
+
+// MarkRead sends a receipt for a specific incoming message.
+func (s *Sessions) MarkRead(ctx context.Context, scope SessionScope, chat, sender, id string) error {
+	value, ok := s.controls.Load(scope)
+	if !ok {
+		return ErrSessionUnavailable
+	}
+	w := value.(*sessionWorker)
+	cmd := readCommand{ctx: ctx, chat: chat, sender: sender, id: id, result: make(chan error, 1)}
+	select {
+	case w.reads <- cmd:
+	case <-w.done:
+		return ErrSessionUnavailable
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case err := <-cmd.result:
+		return err
+	case <-w.done:
+		return ErrSessionUnavailable
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Logout unlinks a connected device. A successful result is returned only

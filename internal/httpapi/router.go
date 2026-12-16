@@ -44,7 +44,7 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 				}
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				if req.Method == http.MethodOptions {
-					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+					w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
 					w.Header().Set("Access-Control-Max-Age", "60")
 					w.WriteHeader(http.StatusNoContent)

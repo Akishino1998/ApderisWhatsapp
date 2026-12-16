@@ -30,6 +30,20 @@ func chatError(w http.ResponseWriter, err error) {
 }
 
 func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
+	r.Put("/v1/accounts/{account}/conversations/{conversation}/read", browser(db, "whatsapp.view", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
+		var body struct {
+			IDs []string `json:"message_ids"`
+		}
+		if readBody(r, &body) != nil {
+			chatError(w, chat.ErrInput)
+			return
+		}
+		if err := s.Viewed(r.Context(), c, chi.URLParam(r, "conversation"), body.IDs); err != nil {
+			chatError(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"viewed": true})
+	}))
 	r.Get("/v1/accounts/{account}/conversations", browser(db, "whatsapp.view", func(w http.ResponseWriter, r *http.Request, c access.Claims) {
 		out, err := s.Conversations(r.Context(), c)
 		if err != nil {
