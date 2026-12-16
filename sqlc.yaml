@@ -16,6 +16,7 @@ sql:
       - db/migrations/V12__message_receipts.sql
       - db/migrations/V13__message_privacy.sql
       - db/migrations/V14__message_read_positions.sql
+      - db/migrations/V15__message_sent_at.sql
     queries: db/queries
     gen:
       go:

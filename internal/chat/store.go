@@ -64,6 +64,13 @@ func emit(ctx context.Context, tx pgx.Tx, scope Scope, group bool, kind string, 
 		if actor != nil {
 			fields["actor_ref"] = *actor
 		}
+		var sent *time.Time
+		if err := tx.QueryRow(ctx, "SELECT sent_at FROM gateway.messages WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", scope.App, scope.Tenant, scope.Account, id).Scan(&sent); err != nil {
+			return err
+		}
+		if sent != nil {
+			fields["sent_at"] = *sent
+		}
 	}
 	raw, err := json.Marshal(fields)
 	if err != nil {
@@ -132,7 +139,7 @@ func (s *Store) Ingest(ctx context.Context, scope Scope, e *events.Message) erro
 		if errors.Is(err, pgx.ErrNoRows) {
 			// A matching outgoing echo can resolve a previously uncertain send.
 			if direction == "outbound" {
-				err = tx.QueryRow(ctx, "UPDATE gateway.messages SET status='sent',revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND wa_id=$5 AND sender_ref='self' AND status IN ('sending','unknown') RETURNING id::text", scope.App, scope.Tenant, scope.Account, conv, string(e.Info.ID)).Scan(&message)
+				err = tx.QueryRow(ctx, "UPDATE gateway.messages SET status='sent',sent_at=coalesce(sent_at,$6),revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND conversation_id=$4 AND wa_id=$5 AND sender_ref='self' AND status IN ('sending','unknown') RETURNING id::text", scope.App, scope.Tenant, scope.Account, conv, string(e.Info.ID), e.Info.Timestamp).Scan(&message)
 				if err == nil {
 					return emit(ctx, tx, scope, e.Info.IsGroup, "message.status", map[string]any{"conversation_id": conv, "message_id": message, "status": "sent"})
 				}

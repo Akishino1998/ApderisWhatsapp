@@ -56,7 +56,7 @@ type Job struct {
 }
 
 func status(ctx context.Context, tx pgx.Tx, n Scope, j Job, state string) error {
-	tag, err := tx.Exec(ctx, "UPDATE gateway.messages SET status=$5,revision=revision+1,started_at=CASE WHEN $5='sending' THEN clock_timestamp() ELSE NULL END,available_at=CASE WHEN $5 IN ('queued','scheduled') THEN greatest(available_at,clock_timestamp()+interval '15 seconds') ELSE available_at END WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4 AND status='sending'", n.App, n.Tenant, n.Account, j.ID, state)
+	tag, err := tx.Exec(ctx, "UPDATE gateway.messages SET status=$5,revision=revision+1,sent_at=CASE WHEN $5='sent' THEN coalesce(sent_at,clock_timestamp()) ELSE sent_at END,started_at=CASE WHEN $5='sending' THEN clock_timestamp() ELSE NULL END,available_at=CASE WHEN $5 IN ('queued','scheduled') THEN greatest(available_at,clock_timestamp()+interval '15 seconds') ELSE available_at END WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4 AND status='sending'", n.App, n.Tenant, n.Account, j.ID, state)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}

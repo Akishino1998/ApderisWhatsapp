@@ -132,6 +132,7 @@ type GatewayMessage struct {
 	AvailableAt       pgtype.Timestamptz `json:"available_at"`
 	ContentKind       string             `json:"content_kind"`
 	MutationAt        pgtype.Timestamptz `json:"mutation_at"`
+	SentAt            pgtype.Timestamptz `json:"sent_at"`
 }
 
 type GatewayMessageReceipt struct {

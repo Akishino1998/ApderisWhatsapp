@@ -52,7 +52,7 @@ func (s *Store) Receipt(ctx context.Context, n Scope, e *events.Receipt) error {
 			if tag.RowsAffected() == 0 {
 				continue
 			}
-			if _, err = tx.Exec(ctx, "UPDATE gateway.messages SET status='sent',revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", n.App, n.Tenant, n.Account, id); err != nil {
+			if _, err = tx.Exec(ctx, "UPDATE gateway.messages SET status='sent',sent_at=coalesce(sent_at,$5),revision=revision+1 WHERE application_id=$1 AND tenant_id=$2 AND account_id=$3 AND id=$4", n.App, n.Tenant, n.Account, id, at); err != nil {
 				return err
 			}
 			label := "delivered"
