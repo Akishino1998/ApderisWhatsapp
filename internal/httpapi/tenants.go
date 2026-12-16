@@ -83,6 +83,8 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 			fail(409, errConflict.Error())
 		case errors.Is(err, account.ErrQuota), errors.Is(err, account.ErrRequestConflict), errors.Is(err, account.ErrExpired):
 			fail(http.StatusConflict, err.Error())
+		case errors.Is(err, account.ErrSelection):
+			fail(http.StatusConflict, err.Error())
 		case errors.Is(err, whatsapp.ErrPairInput):
 			fail(http.StatusUnprocessableEntity, err.Error())
 		case errors.Is(err, whatsapp.ErrPairNotFound):
@@ -90,6 +92,8 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 		case errors.Is(err, whatsapp.ErrPairConflict):
 			fail(http.StatusConflict, err.Error())
 		case errors.Is(err, whatsapp.ErrPairBusy):
+			fail(http.StatusServiceUnavailable, err.Error())
+		case errors.Is(err, whatsapp.ErrSessionUnavailable):
 			fail(http.StatusServiceUnavailable, err.Error())
 		case errors.Is(err, pgx.ErrNoRows):
 			fail(404, "tenant_not_found")

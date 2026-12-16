@@ -55,10 +55,18 @@ func run(logger *slog.Logger) error {
 		return errors.New("gagal menyiapkan penyimpanan sesi WhatsApp")
 	}
 	defer waStore.Close()
+	sessions, err := whatsapp.StartSessions(ctx, db, waStore, logger)
+	if err != nil {
+		return errors.New("gagal memperoleh kepemilikan sesi WhatsApp")
+	}
+	defer sessions.Close()
 	pairings := whatsapp.NewPairings(ctx, waStore, db)
 	defer pairings.Close()
 
 	check := func(ctx context.Context) error {
+		if !sessions.Ready() {
+			return errors.New("session ownership unavailable")
+		}
 		var allowed bool
 		err := db.QueryRow(ctx, `SELECT has_schema_privilege(current_user, 'gateway', 'USAGE')
 			AND has_column_privilege('gateway.applications','key_hash','SELECT')
@@ -81,7 +89,7 @@ func run(logger *slog.Logger) error {
 		return waStore.Check(ctx)
 	}
 	srv := &http.Server{
-		Handler:           httpapi.New(logger, check, db, pairings),
+		Handler:           httpapi.New(logger, check, db, pairings, sessions),
 		ReadTimeout:       8 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -110,6 +118,12 @@ func run(logger *slog.Logger) error {
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				logger.Warn("reservation_cleanup_failed")
+			}
+			sweep, cancel = context.WithTimeout(ctx, 30*time.Second)
+			err = account.EnforceDowngrades(sweep, db)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("account_downgrade_failed")
 			}
 			select {
 			case <-ctx.Done():

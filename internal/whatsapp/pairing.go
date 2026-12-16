@@ -75,11 +75,28 @@ func NewPairings(parent context.Context, sessions *Store, db *pgxpool.Pool) *Pai
 			if err := q.SetScope(ctx, scope.App.String()); err != nil {
 				return err
 			}
-			reservation, err := q.GetPairingReservation(ctx, storage.GetPairingReservationParams{
+			reservation, err := q.GetPairableAccount(ctx, storage.GetPairableAccountParams{
 				ApplicationID: scope.App, TenantID: scope.Tenant, ID: scope.Account,
 			})
 			if err != nil || reservation.ReservedBy != scope.Actor {
 				return ErrPairNotFound
+			}
+			if reservation.OwnershipState == "active" {
+				if !reservation.PhoneE164.Valid || reservation.PhoneE164.String != phone || device == nil || device.ID == nil {
+					return ErrPairConflict
+				}
+				saved, err := sessions.container.GetDevice(ctx, *device.ID)
+				if err != nil || saved == nil {
+					return ErrDevice
+				}
+				n, err := q.RelinkAccount(ctx, storage.RelinkAccountParams{ApplicationID: scope.App, TenantID: scope.Tenant, ID: scope.Account})
+				if err != nil {
+					return err
+				}
+				if n != 1 {
+					return ErrPairConflict
+				}
+				return q.ReplaceSessionLink(ctx, storage.ReplaceSessionLinkParams{ApplicationID: scope.App, TenantID: scope.Tenant, AccountID: scope.Account, DeviceJid: device.ID.String()})
 			}
 			return sessions.BindVerified(ctx, q, scope.App, scope.Tenant, scope.Account, device, phone)
 		})

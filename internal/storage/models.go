@@ -23,6 +23,16 @@ type GatewayAccount struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
+type GatewayAccountEvent struct {
+	ID            pgtype.UUID        `json:"id"`
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	EventType     string             `json:"event_type"`
+	ActorRef      string             `json:"actor_ref"`
+	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
+}
+
 type GatewayAccountReservationRequest struct {
 	ApplicationID pgtype.UUID        `json:"application_id"`
 	TenantID      pgtype.UUID        `json:"tenant_id"`
@@ -30,6 +40,15 @@ type GatewayAccountReservationRequest struct {
 	RequestedBy   string             `json:"requested_by"`
 	AccountID     pgtype.UUID        `json:"account_id"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+type GatewayAccountSelection struct {
+	ApplicationID      pgtype.UUID `json:"application_id"`
+	TenantID           pgtype.UUID `json:"tenant_id"`
+	EntitlementVersion int64       `json:"entitlement_version"`
+	AccountID          pgtype.UUID `json:"account_id"`
+	Position           int32       `json:"position"`
+	SelectedBy         string      `json:"selected_by"`
 }
 
 type GatewayApplication struct {

@@ -54,7 +54,15 @@ Gunakan `POST /tenants/{tenant}/accounts/{account}/pairings` dengan API key, `Id
 
 Respons 202 memuat `pairing_id` dan `expires_at`. Gunakan GET pada rute yang sama ditambah `/{pairing_id}`, dengan API key dan `X-Requested-By`. Status `qr` memuat data QR mentah yang berubah sesuai `code_expires_at`. Status `code` memuat kode tautan. Keduanya bersifat rahasia. Status akhir menghapus nilai tersebut. Pairing yang gagal atau kedaluwarsa dapat dimulai lagi dengan kunci baru selama reservasi berlaku.
 
-Gateway mengaitkan perangkat yang berhasil dipasangkan ke akun setelah memeriksa nomor dari hasil whatsmeow dan batas kuota. Gateway menutup koneksi pairing setelah selesai. Penyambungan kembali dan pengelolaan koneksi aktif menyusul pada Tahap 2E. Rute browser dengan JWT dan pengiriman status melalui WebSocket masih dijadwalkan untuk Tahap 3.
+Gateway mengaitkan perangkat yang berhasil dipasangkan ke akun setelah memeriksa nomor dari hasil whatsmeow dan batas kuota. Gateway menutup koneksi pairing setelah selesai. Pengelola sesi memulihkan koneksi akun aktif dari penyimpanan dan mencoba kembali ketika jaringan terputus. Akun dengan status `logged_out` dapat dipasangkan ulang oleh pemilik reservasi dengan nomor yang sama. Rute browser dengan JWT dan pengiriman status melalui WebSocket dijadwalkan untuk Tahap 3.
+
+### Pengelolaan sesi Tahap 2E
+
+`POST /tenants/{tenant}/accounts/{account}/disconnect` memakai API key backend dan header `X-Requested-By`. Backend wajib memeriksa izin pengelolaan akun. Gateway meminta pelepasan perangkat dan menyimpan status `logged_out` setelah berhasil. Riwayat akun tetap dipertahankan. Jika sesi tidak tersedia, respons 503.
+
+`PUT /tenants/{tenant}/account-selection` menerima `version`, `requested_by` dan daftar UUID `account_ids` sesuai urutan pilihan pemilik. Pilihan berlaku untuk penurunan kuota yang masih dalam masa tenggang. Setelah tenggat, gateway memeriksa ulang paket dan mengarsipkan akun berlebih dalam transaksi. Tanpa pilihan, akun utama dipertahankan lebih dahulu, diikuti akun aktif tertua. Pengarsipan dicatat dalam `account_events`.
+
+Pengelola koneksi memakai satu kunci advisory PostgreSQL per instalasi. Ketika koneksi pemilik kunci hilang, sesi lokal dihentikan dan kepemilikan diminta kembali setelah database pulih. Jalankan satu proses pengelola sesi per database.
 
 ### Contoh kirim chat manual
 

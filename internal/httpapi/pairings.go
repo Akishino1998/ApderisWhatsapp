@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -53,7 +54,7 @@ func startPairing(pairings *whatsapp.Pairings) tenantAction {
 		if err != nil {
 			return nil, err
 		}
-		reservation, err := q.GetPairingReservation(r.Context(), storage.GetPairingReservationParams{
+		reservation, err := q.GetPairableAccount(r.Context(), storage.GetPairableAccountParams{
 			ApplicationID: app, TenantID: scope.Tenant, ID: scope.Account,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -69,7 +70,11 @@ func startPairing(pairings *whatsapp.Pairings) tenantAction {
 			return nil, whatsapp.ErrPairBusy
 		}
 		hash := sha256.Sum256([]byte(keys[0]))
-		result, err := pairings.Start(scope, hex.EncodeToString(hash[:]), whatsapp.PairOptions{Method: body.Method, Phone: body.Phone}, reservation.ReservedUntil.Time)
+		until := time.Now().Add(150 * time.Second)
+		if reservation.ReservedUntil.Valid {
+			until = reservation.ReservedUntil.Time
+		}
+		result, err := pairings.Start(scope, hex.EncodeToString(hash[:]), whatsapp.PairOptions{Method: body.Method, Phone: body.Phone}, until)
 		if err != nil {
 			return nil, err
 		}

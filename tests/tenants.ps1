@@ -134,6 +134,12 @@ try {
     $null = Invoke-Tenant $a $first.tenant_id $null 503
     docker compose up -d --force-recreate --wait --wait-timeout 90 postgres
     Assert-Result ($LASTEXITCODE -eq 0) 'Database restart failed'
+    $readyDeadline = (Get-Date).AddSeconds(30)
+    do {
+        $probe = Invoke-WebRequest "$origin/readyz" -SkipHttpErrorCheck -TimeoutSec 6
+        if ($probe.StatusCode -eq 200) { break }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $readyDeadline)
     Assert-Probe readyz 200 ready
     Assert-Result ((docker compose ps -q gateway) -eq $gateway) 'Gateway replaced during recovery'
     Assert-Result ((docker inspect --format '{{.State.StartedAt}}' $gateway) -eq $started) 'Gateway restarted during recovery'
@@ -184,7 +190,7 @@ try {
         if ($IsWindows -and (Test-Path .tools/go/bin/go.exe)) {
             $env:PATH = "$(Resolve-Path .tools/go/bin);$env:PATH"
         }
-        go test -count=1 -run '^TestReservationLifecycle$' ./internal/account
+        go test -count=1 -run '^Test(ReservationLifecycle|DowngradeArchivesUnselectedAccounts)$' ./internal/account
         Assert-Result ($LASTEXITCODE -eq 0) 'Reservation lifecycle test failed'
         go test -count=1 -run '^TestSessionPersistence$' ./internal/whatsapp
         Assert-Result ($LASTEXITCODE -eq 0) 'WhatsApp session persistence test failed'

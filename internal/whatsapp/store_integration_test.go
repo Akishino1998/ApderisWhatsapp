@@ -79,7 +79,14 @@ func TestSessionPersistence(t *testing.T) {
 	}
 	expected := append([]byte(nil), device.NoiseKey.Priv[:]...)
 	err = scoped(a, func(q *storage.Queries) error {
-		return sessions.BindVerified(ctx, q, a, tenant, accountID, device, "+12025550121")
+		if err := sessions.BindVerified(ctx, q, a, tenant, accountID, device, "+12025550121"); err != nil {
+			return err
+		}
+		// Never connect synthetic device keys to WhatsApp.
+		_, err := q.SetConnectionState(ctx, storage.SetConnectionStateParams{
+			ApplicationID: a, TenantID: tenant, ID: accountID, ConnectionState: "logged_out",
+		})
+		return err
 	})
 	if err != nil {
 		_ = sessions.Close()

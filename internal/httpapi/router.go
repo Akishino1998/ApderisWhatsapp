@@ -14,7 +14,7 @@ import (
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
 
-func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, pairings *whatsapp.Pairings) http.Handler {
+func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, pairings *whatsapp.Pairings, sessions ...*whatsapp.Sessions) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -42,9 +42,15 @@ func New(log *slog.Logger, check func(context.Context) error, db *pgxpool.Pool, 
 	r.Put("/v1/tenants/by-external-id/{external_id}", authenticated(db, upsertTenant))
 	r.Get("/v1/tenants/{tenant}", authenticated(db, getTenant))
 	r.Put("/v1/tenants/{tenant}/entitlements", authenticated(db, setEntitlement))
+	r.Put("/v1/tenants/{tenant}/account-selection", authenticated(db, selectAccounts))
 	r.Post("/v1/tenants/{tenant}/accounts", authenticated(db, reserveAccount))
 	r.Post("/v1/tenants/{tenant}/accounts/{account}/pairings", authenticated(db, startPairing(pairings)))
 	r.Get("/v1/tenants/{tenant}/accounts/{account}/pairings/{pairing}", authenticated(db, getPairing(pairings)))
+	var manager *whatsapp.Sessions
+	if len(sessions) > 0 {
+		manager = sessions[0]
+	}
+	r.Post("/v1/tenants/{tenant}/accounts/{account}/disconnect", authenticated(db, logoutAccount(manager)))
 	return r
 }
 

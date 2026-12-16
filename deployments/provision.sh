@@ -15,12 +15,17 @@ GRANT SELECT, INSERT (application_id, tenant_id, version, max_accounts, media_by
     message_days, media_days, effective_at, downgrade_deadline)
     ON gateway.entitlements TO owafs_app;
 GRANT SELECT, INSERT (application_id, tenant_id, ownership_state, reserved_by, reserved_until),
-    UPDATE (ownership_state, phone_e164, activated_at, reserved_until, is_primary), DELETE
+    UPDATE (ownership_state, phone_e164, activated_at, reserved_until, is_primary, connection_state, archived_at), DELETE
     ON gateway.accounts TO owafs_app;
 GRANT SELECT, INSERT (application_id, tenant_id, key_hash, requested_by, account_id)
     ON gateway.account_reservation_requests TO owafs_app;
 GRANT SELECT, INSERT (application_id, tenant_id, account_id, device_jid)
     ON gateway.whatsapp_sessions TO owafs_app;
+GRANT UPDATE (device_jid, linked_at) ON gateway.whatsapp_sessions TO owafs_app;
+GRANT SELECT, INSERT (application_id, tenant_id, entitlement_version, account_id, position, selected_by), DELETE
+    ON gateway.account_selections TO owafs_app;
+GRANT SELECT, INSERT (application_id, tenant_id, account_id, event_type, actor_ref)
+    ON gateway.account_events TO owafs_app;
 SQL
 
 # psql hashes the password on the client. Never pass it as a command argument.
