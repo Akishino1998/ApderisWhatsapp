@@ -18,6 +18,7 @@ import (
 	"whatsapp.apderis.com/gateway/internal/account"
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
+	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
 
 func main() {
@@ -47,6 +48,13 @@ func run(logger *slog.Logger) error {
 		return errors.New("konfigurasi PostgreSQL tidak valid")
 	}
 	defer db.Close()
+	storeCtx, cancelStore := context.WithTimeout(ctx, 45*time.Second)
+	waStore, err := whatsapp.Open(storeCtx, dbURL.String())
+	cancelStore()
+	if err != nil {
+		return errors.New("gagal menyiapkan penyimpanan sesi WhatsApp")
+	}
+	defer waStore.Close()
 
 	check := func(ctx context.Context) error {
 		var allowed bool
@@ -68,7 +76,7 @@ func run(logger *slog.Logger) error {
 		if !allowed {
 			return errors.New("schema unavailable")
 		}
-		return nil
+		return waStore.Check(ctx)
 	}
 	srv := &http.Server{
 		Handler:           httpapi.New(logger, check, db),

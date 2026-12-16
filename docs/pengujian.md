@@ -59,3 +59,7 @@ Hasil ini hanya mencakup lingkungan lokal. Pengujian akun WhatsApp dan eksekusi 
 ## Verifikasi reservasi Tahap 2B
 
 Skrip integrasi mengirim delapan permintaan serentak untuk satu slot dan mengharapkan satu respons 201 serta tujuh respons 409. [Tes siklus reservasi](../internal/account/reservation_integration_test.go) memeriksa pengulangan, konflik peminta, aktivasi nomor sintetis, nomor ganda dan pelepasan slot kedaluwarsa. Tes ini memakai database sementara yang disiapkan skrip integrasi. Pairing WhatsApp sungguhan menyusul.
+
+## Verifikasi sesi Tahap 2C
+
+[Tes penyimpanan sesi](../internal/whatsapp/store_integration_test.go) menyimpan perangkat sintetis, menghubungkannya ke akun, menutup lalu membuka kembali penyimpanan, dan memeriksa kunci perangkat serta penolakan akses lintas aplikasi. Jalankan melalui `./tests/foundation.ps1` untuk menyiapkan database terisolasi. Tes ini tidak membuka koneksi WhatsApp.

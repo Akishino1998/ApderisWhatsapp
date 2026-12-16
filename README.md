@@ -1,6 +1,16 @@
 # OWAFS WhatsApp Gateway
 
-Tahap 2B menyediakan reservasi slot akun WhatsApp dan penegakan kuota per tenant. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Pairing, koneksi WhatsApp dan pengiriman pesan menyusul.
+Tahap 2C menambahkan whatsmeow dan penyimpanan sesi PostgreSQL. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Pairing, koneksi WhatsApp dan pengiriman pesan menyusul.
+
+## Penyimpanan sesi WhatsApp
+
+Migrasi V5 membuat skema `whatsmeow` dan tabel penghubung akun di `gateway`. Saat gateway mulai, whatsmeow menyiapkan atau memperbarui tabelnya di skema tersebut. Proses ini memakai kunci advisory PostgreSQL untuk mencegah dua gateway menjalankan pembaruan skema bersamaan. Akun database gateway mendapat izin membuat tabel di skema `whatsmeow`.
+
+Kunci sesi disimpan oleh whatsmeow di PostgreSQL. Cadangkan database secara terenkripsi dan batasi akses ke database serta cadangannya. Jangan menyalin isi tabel sesi ke log. Saat memperbarui versi whatsmeow, cadangkan database sebelum memulai gateway dengan versi baru.
+
+Gateway memuat klien melalui relasi aplikasi, tenant dan akun aktif. Tahap ini belum membuka koneksi atau menghasilkan QR. Pengujian memakai perangkat sintetis tanpa menghubungi WhatsApp.
+
+Gateway memerlukan PostgreSQL saat mulai untuk menyiapkan skema whatsmeow. Jika penyiapan gagal, gateway berhenti. Setelah berjalan, pemeriksaan kesiapan juga memeriksa akses ke tabel sesi. Alur pairing berikutnya perlu menangani perangkat yang sudah tersimpan jika pengaitan ke akun gagal.
 
 ## Database lokal
 

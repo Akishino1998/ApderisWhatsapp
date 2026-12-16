@@ -59,3 +59,11 @@ type GatewayTenant struct {
 	ExternalID    string      `json:"external_id"`
 	Name          string      `json:"name"`
 }
+
+type GatewayWhatsappSession struct {
+	ApplicationID pgtype.UUID        `json:"application_id"`
+	TenantID      pgtype.UUID        `json:"tenant_id"`
+	AccountID     pgtype.UUID        `json:"account_id"`
+	DeviceJid     string             `json:"device_jid"`
+	LinkedAt      pgtype.Timestamptz `json:"linked_at"`
+}
