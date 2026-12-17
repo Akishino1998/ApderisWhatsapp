@@ -28,6 +28,7 @@ import (
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
 	"whatsapp.apderis.com/gateway/internal/monitor"
+	"whatsapp.apderis.com/gateway/internal/securityheaders"
 	"whatsapp.apderis.com/gateway/internal/webhook"
 	"whatsapp.apderis.com/gateway/internal/whatsapp"
 )
@@ -186,7 +187,7 @@ func run(logger *slog.Logger) error {
 	mux.Handle("/admin/", adminPanel)
 	mux.Handle("/", httpapi.NewWithChat(logger, check, db, pairings, sessions, chats))
 	srv := &http.Server{
-		Handler:           mux,
+		Handler:           securityheaders.Wrap(mux),
 		ReadTimeout:       8 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,

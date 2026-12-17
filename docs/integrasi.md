@@ -2,7 +2,9 @@
 
 [Indeks](README.md) · [Kontrak](kontrak.md) · [Kebijakan](kebijakan.md)
 
-Semua nama rute dan tabel berikut adalah rancangan. Belum ada perubahan aplikasi.
+Bagian berikut mendokumentasikan rancangan awal. Implementasi APDERIS tersedia
+di `docs/whatsapp-notifikasi-otomatis.md` pada repositori APDERISv2, termasuk
+pemicu servis, laporan progres publik, dan pengingat berkala.
 
 ## Dari servisan menjadi pesan
 

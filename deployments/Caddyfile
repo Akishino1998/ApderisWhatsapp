@@ -1,5 +1,6 @@
 {$OWAFS_DOMAIN} {
 	encode zstd gzip
+	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
 	@docs path /docs /docs/*
 	respond @docs 404
