@@ -1,0 +1,14 @@
+{$OWAFS_DOMAIN} {
+	encode zstd gzip
+
+	@docs path /docs /docs/*
+	respond @docs 404
+
+	@adminDenied {
+		path /admin /admin/*
+		not remote_ip {$OWAFS_ADMIN_EDGE_CIDRS:127.0.0.1/32}
+	}
+	respond @adminDenied 403
+
+	reverse_proxy gateway:8080
+}

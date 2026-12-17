@@ -23,6 +23,7 @@ import (
 	"go.mau.fi/whatsmeow/types/events"
 	"whatsapp.apderis.com/gateway/internal/account"
 	"whatsapp.apderis.com/gateway/internal/admin"
+	"whatsapp.apderis.com/gateway/internal/callback"
 	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/config"
 	"whatsapp.apderis.com/gateway/internal/httpapi"
@@ -44,6 +45,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	callback.Configure(cfg.CallbackHosts, cfg.CallbackInternalHosts)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	dbURL := url.URL{
@@ -51,7 +53,12 @@ func run(logger *slog.Logger) error {
 		Host:     cfg.DBAddress,
 		User:     url.UserPassword("owafs_app", cfg.Password),
 		Path:     "/owafs",
-		RawQuery: "sslmode=disable&connect_timeout=2",
+		RawQuery: url.Values{"sslmode": {cfg.DBSSLMode}, "connect_timeout": {"2"}}.Encode(),
+	}
+	if cfg.DBRootCert != "" {
+		query := dbURL.Query()
+		query.Set("sslrootcert", cfg.DBRootCert)
+		dbURL.RawQuery = query.Encode()
 	}
 	db, err := pgxpool.New(ctx, dbURL.String())
 	if err != nil {

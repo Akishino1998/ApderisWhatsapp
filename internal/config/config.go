@@ -11,6 +11,8 @@ import (
 
 type Config struct {
 	Address                                                                             string
+	CallbackHosts, CallbackInternalHosts                                                string
+	DBSSLMode, DBRootCert                                                               string
 	DBAddress                                                                           string
 	Password                                                                            string
 	AdminUser, AdminPasswordHash, AdminTOTPSecret, AdminAllowedIPs, AdminTrustedProxies string
@@ -46,17 +48,28 @@ func Load() (Config, error) {
 	if password == "" {
 		return Config{}, errors.New("OWAFS_APP_PASSWORD wajib diisi")
 	}
+	sslMode := value("OWAFS_DB_SSLMODE", "disable")
+	if sslMode != "disable" && sslMode != "verify-full" {
+		return Config{}, errors.New("OWAFS_DB_SSLMODE harus disable atau verify-full")
+	}
+	if value("OWAFS_ENV", "local") == "production" && (sslMode != "verify-full" || value("OWAFS_MEDIA_KEY", "") == "") {
+		return Config{}, errors.New("produksi memerlukan verify-full dan OWAFS_MEDIA_KEY")
+	}
 	return Config{
-		Address:             net.JoinHostPort(value("OWAFS_BIND_HOST", "127.0.0.1"), port),
-		DBAddress:           net.JoinHostPort(value("OWAFS_DB_HOST", "127.0.0.1"), dbPort),
-		Password:            password,
-		AdminUser:           value("OWAFS_ADMIN_USER", ""),
-		AdminPasswordHash:   value("OWAFS_ADMIN_PASSWORD_HASH", ""),
-		AdminTOTPSecret:     value("OWAFS_ADMIN_TOTP_SECRET", ""),
-		AdminAllowedIPs:     value("OWAFS_ADMIN_ALLOWED_IPS", ""),
-		AdminTrustedProxies: value("OWAFS_ADMIN_TRUSTED_PROXIES", ""),
-		AlertEndpoint:       value("OWAFS_ALERT_ENDPOINT", ""),
-		MediaKey:            value("OWAFS_MEDIA_KEY", ""),
-		MediaDir:            value("OWAFS_MEDIA_DIR", ""),
+		CallbackHosts:         value("OWAFS_CALLBACK_HOSTS", ""),
+		CallbackInternalHosts: value("OWAFS_CALLBACK_INTERNAL_HOSTS", ""),
+		DBSSLMode:             sslMode,
+		DBRootCert:            value("OWAFS_DB_ROOT_CERT", ""),
+		Address:               net.JoinHostPort(value("OWAFS_BIND_HOST", "127.0.0.1"), port),
+		DBAddress:             net.JoinHostPort(value("OWAFS_DB_HOST", "127.0.0.1"), dbPort),
+		Password:              password,
+		AdminUser:             value("OWAFS_ADMIN_USER", ""),
+		AdminPasswordHash:     value("OWAFS_ADMIN_PASSWORD_HASH", ""),
+		AdminTOTPSecret:       value("OWAFS_ADMIN_TOTP_SECRET", ""),
+		AdminAllowedIPs:       value("OWAFS_ADMIN_ALLOWED_IPS", ""),
+		AdminTrustedProxies:   value("OWAFS_ADMIN_TRUSTED_PROXIES", ""),
+		AlertEndpoint:         value("OWAFS_ALERT_ENDPOINT", ""),
+		MediaKey:              value("OWAFS_MEDIA_KEY", ""),
+		MediaDir:              value("OWAFS_MEDIA_DIR", ""),
 	}, nil
 }

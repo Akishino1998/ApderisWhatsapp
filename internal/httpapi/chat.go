@@ -182,7 +182,33 @@ func chatRoutes(r chi.Router, db *pgxpool.Pool, s *chat.Store) {
 }
 
 func realtime(db *pgxpool.Pool, s *chat.Store) http.HandlerFunc {
+	total := make(chan struct{}, 128)
+	anonymous := make(chan struct{}, 16)
 	return func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case total <- struct{}{}:
+			defer func() { <-total }()
+		default:
+			apiFailure(w, 503, "connection_limit")
+			return
+		}
+		select {
+		case anonymous <- struct{}{}:
+		default:
+			apiFailure(w, 503, "authentication_limit")
+			return
+		}
+		pending := true
+		defer func() {
+			if pending {
+				<-anonymous
+			}
+		}()
+		// Bound upgrades before allocating a WebSocket connection.
+		if !access.AllowedOrigin(r.Context(), db, r.Header.Get("Origin")) {
+			apiFailure(w, 403, "origin_denied")
+			return
+		}
 		// The origin is checked against the ticket's application before any
 		// data is sent. A ticket can be consumed only once.
 		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -207,6 +233,8 @@ func realtime(db *pgxpool.Pool, s *chat.Store) http.HandlerFunc {
 			_ = conn.Close(websocket.StatusPolicyViolation, "access denied")
 			return
 		}
+		<-anonymous
+		pending = false
 		ctx, stop := context.WithDeadline(r.Context(), time.Unix(c.Expires, 0))
 		defer stop()
 		ctx = conn.CloseRead(ctx)

@@ -39,6 +39,14 @@ var (
 )
 
 func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
+	return authenticatedMode(db, action, false)
+}
+
+func authenticatedDetached(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
+	return authenticatedMode(db, action, true)
+}
+
+func authenticatedMode(db *pgxpool.Pool, action tenantAction, detached bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		fail := func(code int, reason string) {
 			writeJSON(w, code, map[string]string{"code": reason, "request_id": w.Header().Get("X-Request-ID")})
@@ -52,21 +60,24 @@ func authenticated(db *pgxpool.Pool, action tenantAction) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 		var result any
-		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			q := storage.New(tx)
-			app, err := q.Authenticate(ctx, hash[:])
-			if errors.Is(err, pgx.ErrNoRows) {
-				return errKey
+		app, err := storage.New(db).Authenticate(ctx, hash[:])
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = errKey
+		} else if err == nil {
+			if detached {
+				result, err = action(r.WithContext(ctx), nil, app)
+			} else {
+				err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+					q := storage.New(tx)
+					if err := q.SetScope(ctx, app.String()); err != nil {
+						return err
+					}
+					var actionErr error
+					result, actionErr = action(r.WithContext(ctx), q, app)
+					return actionErr
+				})
 			}
-			if err != nil {
-				return err
-			}
-			if err := q.SetScope(ctx, app.String()); err != nil {
-				return err
-			}
-			result, err = action(r.WithContext(ctx), q, app)
-			return err
-		})
+		}
 		switch {
 		case err == nil:
 			if created, ok := result.(createdResponse); ok {

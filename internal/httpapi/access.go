@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"whatsapp.apderis.com/gateway/internal/access"
@@ -51,7 +52,10 @@ func revokeAccess(db *pgxpool.Pool) tenantAction {
 		if tenant.Scan(chi.URLParam(r, "tenant")) != nil {
 			return nil, errInput
 		}
-		if _, err := q.GetTenant(r.Context(), storage.GetTenantParams{ApplicationID: app, ID: tenant}); err != nil {
+		if err := access.Scoped(r.Context(), db, app, func(tx pgx.Tx) error {
+			_, err := storage.New(tx).GetTenant(r.Context(), storage.GetTenantParams{ApplicationID: app, ID: tenant})
+			return err
+		}); err != nil {
 			return nil, err
 		}
 		var body struct {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -36,6 +37,8 @@ func TestDeliverySignsEachAttempt(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	t.Setenv("OWAFS_CALLBACK_INTERNAL_HOSTS", u.Host)
 	d := &delivery{endpoint: "endpoint-1", url: srv.URL + "/hook", key: key, body: body}
 	if code := deliver(context.Background(), d); code != 503 {
 		t.Fatal(code)

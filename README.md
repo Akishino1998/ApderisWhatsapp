@@ -1,5 +1,8 @@
 # OWAFS WhatsApp Gateway
 
+Panduan VPS dengan Caddy, HTTPS dan TLS PostgreSQL tersedia di
+[Deploy VPS](docs/deploy-vps.md).
+
 Gateway menyediakan pairing melalui backend, percakapan, antrean pengiriman dan integrasi APDERISv2. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Lihat [status implementasi](docs/status-implementasi.md) untuk batas pengujian dan kesiapan rilis.
 
 Dokumentasi API interaktif tersedia di `http://127.0.0.1:8080/docs` ketika
@@ -155,3 +158,12 @@ Uji integrasi memakai proyek Compose unik, port loopback dinamis, dua aplikasi s
 - `internal/config` membaca dan memvalidasi konfigurasi.
 - `internal/httpapi` menangani rute dan log HTTP.
 - [Dokumentasi teknis](docs/README.md) memuat keputusan, kontrak dan [milestone](docs/blueprint.md).
+
+## Pengamanan produksi
+
+- Isi `OWAFS_CALLBACK_HOSTS` dengan pasangan host dan port HTTPS yang disetujui operator, dipisahkan koma, misalnya `hooks.example.com:443`. Daftar kosong menolak seluruh callback aplikasi. Untuk tujuan internal yang benar-benar diperlukan, gunakan `OWAFS_CALLBACK_INTERNAL_HOSTS` secara terpisah, misalnya `permissions.internal:8443`. Daftar ini juga mengizinkan HTTP sehingga aksesnya harus dilindungi jaringan. Perubahan memerlukan restart gateway. Callback yang tersimpan diperiksa kembali saat dikirim.
+- Gateway memeriksa seluruh hasil DNS saat koneksi dibuat, menghubungkan langsung ke IP yang telah diperiksa, dan menolak pengalihan serta proxy HTTP. Batasi egress gateway pada firewall. Uji DNS, IPv6, metadata, dan tujuan internal di jaringan tujuan.
+- Atur `OWAFS_ENV=production`, `OWAFS_DB_SSLMODE=verify-full`, serta `OWAFS_DB_ROOT_CERT` ke lokasi sertifikat CA yang tersedia di dalam container. Nama host database harus cocok dengan sertifikat. Batasi akses database melalui firewall. Compose bawaan menggunakan konfigurasi lokal dan memerlukan konfigurasi TLS PostgreSQL serta pemasangan CA untuk produksi.
+- Simpan `OWAFS_MEDIA_KEY` independen berupa 32 byte dalam Base64 melalui pengelola rahasia. Media unduhan diproses dalam memori dengan batas ukuran dan jumlah unduhan. Cache tetap terenkripsi. Cadangkan kunci bersama data terenkripsi. Sebelum rotasi, siapkan migrasi enkripsi atau pemulihan dengan kunci lama untuk descriptor dan cache yang sudah ada. Mengganti kunci langsung membuat data lama tidak dapat dibaca.
+- Terapkan pembatasan laju dan koneksi per IP pada reverse proxy, termasuk jalur `/v1/realtime`. Gateway membatasi koneksi WebSocket total dan koneksi yang menunggu autentikasi serta memeriksa Origin sebelum upgrade. Tiket tetap sekali pakai. Atur TLS publik, enkripsi disk dan cadangan sesuai lingkungan.
+- Log `database_pool` mencatat jumlah koneksi terpakai dan waktu tunggu kumulatif. Pantau kenaikan waktu tunggu serta pembatalan akuisisi. CI menjalankan govulncheck dan pemindaian image Trivy untuk temuan HIGH dan CRITICAL yang memiliki perbaikan. Dependabot memeriksa pembaruan mingguan.

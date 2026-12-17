@@ -339,7 +339,7 @@ func (s *Sessions) work(ctx context.Context, scope SessionScope, w *sessionWorke
 								defer func() { <-s.mediaSlots }()
 								dctx, cancel := context.WithTimeout(cmd.ctx, 45*time.Second)
 								stop := context.AfterFunc(ctx, cancel)
-								err := client.DownloadToFile(dctx, cmd.message, &limitedFile{file: cmd.file, limit: (32 << 20) + 64})
+								err := client.DownloadToFile(dctx, cmd.message, cmd.file)
 								stop()
 								cancel()
 								cmd.result <- err

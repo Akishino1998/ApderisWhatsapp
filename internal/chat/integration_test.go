@@ -51,6 +51,7 @@ func sign(t *testing.T, private ed25519.PrivateKey, c access.Claims) string {
 }
 
 func TestBrowserChatAndRevocation(t *testing.T) {
+	t.Setenv("OWAFS_CALLBACK_INTERNAL_HOSTS", "127.0.0.1:1")
 	host := os.Getenv("OWAFS_TEST_DB_ADDRESS")
 	if host == "" {
 		t.Skip("isolated integration database not configured")
@@ -378,6 +379,11 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]bool{"allowed": allowed.Load()})
 	}))
 	defer callback.Close()
+	callbackURL, err := url.Parse(callback.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OWAFS_CALLBACK_INTERNAL_HOSTS", "127.0.0.1:1,"+callbackURL.Host)
 	if err = access.Configure(ctx, db, app, base64.StdEncoding.EncodeToString(pub), []string{origin}, callback.URL+"/introspect"); err != nil {
 		t.Fatal(err)
 	}

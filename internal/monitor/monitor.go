@@ -70,6 +70,8 @@ func Run(ctx context.Context, db *pgxpool.Pool, endpoint string, log *slog.Logge
 	var last Counts
 	var lastSent time.Time
 	for ctx.Err() == nil {
+		stats := db.Stat()
+		log.Info("database_pool", "acquired", stats.AcquiredConns(), "max", stats.MaxConns(), "empty_acquires", stats.EmptyAcquireCount(), "empty_wait_ms", stats.EmptyAcquireWaitTime().Milliseconds(), "canceled_acquires", stats.CanceledAcquireCount())
 		c, err := Measure(ctx, db)
 		if err != nil {
 			log.Warn("monitor_measure_failed")

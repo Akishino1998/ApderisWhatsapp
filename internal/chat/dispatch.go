@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
+
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"whatsapp.apderis.com/gateway/internal/access"
+	"whatsapp.apderis.com/gateway/internal/callback"
 )
 
 type Dispatch struct {
@@ -34,12 +35,8 @@ type Dispatch struct {
 var phonePattern = regexp.MustCompile(`^\+[1-9][0-9]{1,14}$`)
 
 func ConfigureDispatch(ctx context.Context, db *pgxpool.Pool, app pgtype.UUID, endpoint string) error {
-	if endpoint != "" {
-		u, err := url.Parse(endpoint)
-		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path == "" ||
-			(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))) {
-			return ErrInput
-		}
+	if endpoint != "" && !callback.Valid(endpoint) {
+		return ErrInput
 	}
 	return access.Scoped(ctx, db, app, func(tx pgx.Tx) error {
 		if endpoint == "" {
@@ -145,6 +142,9 @@ func AuthorizeDispatch(ctx context.Context, db *pgxpool.Pool, j Job) error {
 	if err != nil {
 		return access.ErrUnavailable
 	}
+	if !callback.Valid(endpoint) {
+		return access.ErrUnavailable
+	}
 	hash := sha256.Sum256([]byte(j.Body))
 	body, _ := json.Marshal(map[string]string{"application_id": j.Scope.App.String(), "tenant_id": j.Scope.Tenant.String(), "account_id": j.Scope.Account.String(), "dispatch_ref": j.DispatchRef, "category": j.Category, "recipient": "+" + strings.TrimSuffix(j.JID, "@s.whatsapp.net"), "text_sha256": hex.EncodeToString(hash[:])})
 	stamp := strconv.FormatInt(time.Now().Unix(), 10)
@@ -158,7 +158,7 @@ func AuthorizeDispatch(ctx context.Context, db *pgxpool.Pool, j Job) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-OWAFS-Timestamp", stamp)
 	req.Header.Set("X-OWAFS-Signature", "v1="+hex.EncodeToString(mac.Sum(nil)))
-	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := callback.Client(2 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return access.ErrUnavailable

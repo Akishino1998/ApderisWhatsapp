@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/access"
 	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
@@ -66,7 +67,10 @@ func queueDispatch(store *chat.Store) tenantAction {
 		if n.Tenant.Scan(chi.URLParam(r, "tenant")) != nil || n.Account.Scan(chi.URLParam(r, "account")) != nil {
 			return nil, errInput
 		}
-		if _, err := q.GetTenant(r.Context(), storage.GetTenantParams{ApplicationID: app, ID: n.Tenant}); err != nil {
+		if err := access.Scoped(r.Context(), store.DB, app, func(tx pgx.Tx) error {
+			_, err := storage.New(tx).GetTenant(r.Context(), storage.GetTenantParams{ApplicationID: app, ID: n.Tenant})
+			return err
+		}); err != nil {
 			return nil, err
 		}
 		var body chat.Dispatch

@@ -10,7 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
+
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"whatsapp.apderis.com/gateway/internal/callback"
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
 
@@ -82,13 +83,7 @@ func OriginFor(ctx context.Context, db *pgxpool.Pool, c Claims, origin string) b
 	return err == nil && allowed
 }
 
-func validEndpoint(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path == "" {
-		return false
-	}
-	return u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))
-}
+func validEndpoint(raw string) bool { return callback.Valid(raw) }
 
 // Introspect checks current application permissions when a callback is configured.
 // The application API-key hash is the shared HMAC key.
@@ -130,7 +125,7 @@ func Introspect(ctx context.Context, db *pgxpool.Pool, c Claims, required ...boo
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-OWAFS-Timestamp", stamp)
 	req.Header.Set("X-OWAFS-Signature", "v1="+hex.EncodeToString(mac.Sum(nil)))
-	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := callback.Client(2 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return ErrUnavailable

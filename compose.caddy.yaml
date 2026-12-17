@@ -1,0 +1,41 @@
+services:
+  postgres:
+    restart: unless-stopped
+
+  gateway:
+    restart: unless-stopped
+    networks:
+      default: {}
+      proxy:
+        ipv4_address: 172.30.88.3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      OWAFS_DOMAIN: ${OWAFS_DOMAIN:?Set OWAFS_DOMAIN in .env}
+      OWAFS_ADMIN_EDGE_CIDRS: ${OWAFS_ADMIN_EDGE_CIDRS:-127.0.0.1/32}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deployments/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      proxy:
+        ipv4_address: 172.30.88.2
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.30.88.0/29
+
+volumes:
+  caddy_data:
+  caddy_config:

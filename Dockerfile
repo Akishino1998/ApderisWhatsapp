@@ -8,7 +8,7 @@ COPY docs/api ./docs/api
 RUN CGO_ENABLED=0 go build -trimpath -o /gateway ./cmd/gateway
 
 FROM alpine:3.23
-RUN mkdir -p /var/lib/owafs/media && chown -R 65532:65532 /var/lib/owafs
+RUN apk upgrade --no-cache && mkdir -p /var/lib/owafs/media && chown -R 65532:65532 /var/lib/owafs
 COPY --from=build /gateway /gateway
 USER 65532:65532
 ENTRYPOINT ["/gateway"]

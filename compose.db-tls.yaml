@@ -1,0 +1,35 @@
+services:
+  postgres:
+    entrypoint: ["/bin/sh", "/tls-start.sh"]
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/tmp/owafs-tls/server.crt", "-c", "ssl_key_file=/tmp/owafs-tls/server.key", "-c", "hba_file=/tmp/owafs-tls/pg_hba.conf"]
+    volumes:
+      - ./secrets/postgres/server.crt:/tls/server.crt:ro
+      - ./secrets/postgres/server.key:/tls/server.key:ro
+      - ./deployments/postgres-tls-start.sh:/tls-start.sh:ro
+      - ./deployments/pg_hba_tls.conf:/tls/pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGSSLMODE=require pg_isready -h 127.0.0.1 -U owafs_admin -d owafs"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/owafs?sslmode=verify-full&sslrootcert=/tls/ca.crt
+    volumes:
+      - ./secrets/postgres/ca.crt:/tls/ca.crt:ro
+
+  provision:
+    environment:
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /tls/ca.crt
+    volumes:
+      - ./secrets/postgres/ca.crt:/tls/ca.crt:ro
+
+  gateway:
+    environment:
+      OWAFS_ENV: production
+      OWAFS_DB_SSLMODE: verify-full
+      OWAFS_DB_ROOT_CERT: /tls/ca.crt
+    volumes:
+      - ./secrets/postgres/ca.crt:/tls/ca.crt:ro

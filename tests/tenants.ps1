@@ -178,13 +178,14 @@ try {
     $missingPair = Invoke-WebRequest "$pairUrl/unknown" -Headers @{'X-API-Key'=$a;'X-Requested-By'='test-user'} -SkipHttpErrorCheck
     Assert-Result ($missingPair.StatusCode -eq 404) 'Unknown pairing accepted'
 
-    $names = 'OWAFS_TEST_DB_ADDRESS','OWAFS_TEST_APP_A','OWAFS_TEST_APP_B','PATH'
+    $names = 'OWAFS_TEST_DB_ADDRESS','OWAFS_TEST_APP_A','OWAFS_TEST_APP_B','OWAFS_TEST_API_KEY','PATH'
     $testEnv = @{}
     foreach ($name in $names) { $testEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
         $dbBinding = docker compose port postgres 5432
         Assert-Result ($LASTEXITCODE -eq 0 -and $dbBinding -match '^127\.0\.0\.1:[1-9]\d*$') 'Missing database port'
         $env:OWAFS_TEST_DB_ADDRESS = $dbBinding
+        $env:OWAFS_TEST_API_KEY = $a
         $env:OWAFS_TEST_APP_A = Invoke-Database "SELECT id FROM gateway.applications WHERE name='test-a'"
         $env:OWAFS_TEST_APP_B = Invoke-Database "SELECT id FROM gateway.applications WHERE name='test-b'"
         if ($IsWindows -and (Test-Path .tools/go/bin/go.exe)) {
@@ -196,6 +197,8 @@ try {
         Assert-Result ($LASTEXITCODE -eq 0) 'WhatsApp session persistence test failed'
         go test -count=1 -run '^TestBrowserChatAndRevocation$' ./internal/chat
         Assert-Result ($LASTEXITCODE -eq 0) 'Browser chat and revocation test failed'
+        go test -count=1 -run '^TestAuthenticatedSingleConnectionPool$' ./internal/httpapi
+        Assert-Result ($LASTEXITCODE -eq 0) 'Single connection pool test failed'
     } finally {
         foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $testEnv[$name]) }
     }

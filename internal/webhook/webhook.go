@@ -10,7 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
+
 	"strconv"
 	"time"
 
@@ -18,18 +18,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"whatsapp.apderis.com/gateway/internal/access"
+	"whatsapp.apderis.com/gateway/internal/callback"
 	"whatsapp.apderis.com/gateway/internal/storage"
 )
 
 var ErrInput = errors.New("invalid_webhook_url")
 
-func validURL(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.Path == "" || u.RawQuery != "" || u.Fragment != "" {
-		return false
-	}
-	return u.Scheme == "https" || (u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))
-}
+func validURL(raw string) bool { return callback.Valid(raw) }
 
 // Configure replaces the destination. Existing deliveries never move to the
 // new destination. An empty URL disables delivery.
@@ -134,7 +129,7 @@ func deliver(ctx context.Context, d *delivery) int {
 	req.Header.Set("X-OWAFS-Endpoint", d.endpoint)
 	req.Header.Set("X-OWAFS-Timestamp", stamp)
 	req.Header.Set("X-OWAFS-Signature", signature(d.key, d.endpoint, stamp, d.body))
-	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := callback.Client(10 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0

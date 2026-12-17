@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -57,37 +56,12 @@ func mediaRoutes(r chi.Router, db *pgxpool.Pool, store *chat.Store, sessions *wh
 			apiFailure(w, 503, "session_unavailable")
 			return
 		}
-		file, err := os.CreateTemp("", "owafs-media-*")
-		if err != nil {
-			apiFailure(w, 503, "temporary_storage_unavailable")
-			return
-		}
-		defer os.Remove(file.Name())
-		defer file.Close()
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-		err = sessions.Download(ctx, whatsapp.SessionScope{App: chat.ScopeOf(c).App, Tenant: chat.ScopeOf(c).Tenant, Account: chat.ScopeOf(c).Account}, message, file)
+		content, err := sessions.DownloadBytes(ctx, whatsapp.SessionScope{App: scope.App, Tenant: scope.Tenant, Account: scope.Account}, message)
 		cancel()
 		if err != nil {
 			apiFailure(w, 410, "media_source_unavailable")
 			return
-		}
-		if err = access.VerifyReadGrant(r.Context(), db, c); err != nil {
-			apiFailure(w, 403, "permission_denied")
-			return
-		}
-		if _, err = store.Media(r.Context(), c, id); err != nil {
-			apiFailure(w, 410, "media_unavailable")
-			return
-		}
-		if _, err = file.Seek(0, 0); err != nil {
-			apiFailure(w, 503, "temporary_storage_unavailable")
-			return
-		}
-		if store.MediaDir != "" {
-			content, readErr := io.ReadAll(io.LimitReader(file, chat.MaxMediaBytes+1))
-			if readErr == nil && int64(len(content)) <= chat.MaxMediaBytes {
-				_ = store.CacheMedia(r.Context(), scope, id, content)
-			}
 		}
 		if access.VerifyReadGrant(r.Context(), db, c) != nil {
 			apiFailure(w, 403, "permission_denied")
@@ -97,7 +71,18 @@ func mediaRoutes(r chi.Router, db *pgxpool.Pool, store *chat.Store, sessions *wh
 			apiFailure(w, 410, "media_unavailable")
 			return
 		}
-		serveMedia(w, r, file)
+		if store.MediaDir != "" {
+			_ = store.CacheMedia(r.Context(), scope, id, content)
+		}
+		if access.VerifyReadGrant(r.Context(), db, c) != nil {
+			apiFailure(w, 403, "permission_denied")
+			return
+		}
+		if _, err = store.Media(r.Context(), c, id); err != nil {
+			apiFailure(w, 410, "media_unavailable")
+			return
+		}
+		serveMedia(w, r, bytes.NewReader(content))
 	}))
 }
 

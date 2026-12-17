@@ -49,3 +49,22 @@ func TestInvalidPorts(t *testing.T) {
 		t.Setenv(key, "8080")
 	}
 }
+
+func TestProductionRequiresVerifiedTLSAndMediaKey(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("OWAFS_APP_PASSWORD", "test-only")
+	t.Setenv("OWAFS_ENV", "production")
+	t.Setenv("OWAFS_DB_SSLMODE", "disable")
+	t.Setenv("OWAFS_MEDIA_KEY", "")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("insecure production accepted")
+	}
+	t.Setenv("OWAFS_DB_SSLMODE", "verify-full")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("missing media key accepted")
+	}
+	t.Setenv("OWAFS_MEDIA_KEY", "test-only-key")
+	if _, err := config.Load(); err != nil {
+		t.Fatal(err)
+	}
+}
