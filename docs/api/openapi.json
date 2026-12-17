@@ -1707,7 +1707,8 @@
         "security": [],
         "tags": [
           "Realtime"
-        ]
+        ],
+        "description": "Gunakan klien WebSocket. Buat tiket melalui POST /realtime/tickets, lalu kirim tiket pada frame autentikasi pertama. Try it out HTTP tidak membuka koneksi WebSocket."
       }
     }
   },

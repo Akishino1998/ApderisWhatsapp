@@ -164,7 +164,10 @@ for (const [method, route, operationId, input, output] of definitions) {
         op.responses = {[success]: {description: 'Berhasil', content: content(schema)},
             default: {description: 'Kesalahan', content: content('Error')}};
     }
-    if (route === '/realtime') op.responses = {'101': {description: 'WebSocket. Kirim tiket pada frame autentikasi pertama.'}};
+    if (route === '/realtime') {
+        op.description = 'Gunakan klien WebSocket. Buat tiket melalui POST /realtime/tickets, lalu kirim tiket pada frame autentikasi pertama. Try it out HTTP tidak membuka koneksi WebSocket.';
+        op.responses = {'101': {description: 'WebSocket. Kirim tiket pada frame autentikasi pertama.'}};
+    }
     (paths[route] ||= {})[method] = op;
 }
 doc.info.version = '1.0.0';
