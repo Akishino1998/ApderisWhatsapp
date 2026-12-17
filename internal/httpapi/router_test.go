@@ -69,6 +69,31 @@ func TestUnmatchedPathIsNotLogged(t *testing.T) {
 	}
 }
 
+func TestDocumentationIsServedLocally(t *testing.T) {
+	var logs bytes.Buffer
+	handler := httpapi.New(slog.New(slog.NewJSONHandler(&logs, nil)), nil, nil, nil)
+	for _, tc := range []struct {
+		path, contentType, contains string
+	}{
+		{"/docs", "text/html", "WhatsApp Gateway"},
+		{"/docs/openapi.json", "application/json", "\"openapi\": \"3.0.3\""},
+		{"/docs/assets/swagger-ui-bundle.js", "text/javascript", "SwaggerUIBundle"},
+		{"/docs/assets/swagger-ui.css", "text/css", ".swagger-ui"},
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), tc.contentType) ||
+			!strings.Contains(w.Body.String(), tc.contains) {
+			t.Errorf("%s: status %d, content type %q", tc.path, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/assets/unknown", nil))
+	if w.Code != http.StatusNotFound {
+		t.Errorf("unknown asset: %d", w.Code)
+	}
+}
+
 func TestTenantRejectsMissingOrAmbiguousKeyBeforeDatabaseAccess(t *testing.T) {
 	for _, keys := range [][]string{nil, {""}, {"first", "second"}} {
 		var logs bytes.Buffer

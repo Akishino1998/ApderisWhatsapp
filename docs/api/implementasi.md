@@ -1,8 +1,8 @@
 # API yang tersedia
 
 Basis REST adalah `/v1`. API key dipakai backend aplikasi. JWT berlingkup
-akun dipakai browser. Kontrak awal tersedia di [OpenAPI](openapi.json) dan
-masih berupa draf. Daftar berikut mencatat rute implementasi saat ini.
+akun dipakai browser. Kontrak tersedia di [OpenAPI](openapi.json) dan halaman
+`/docs` pada gateway. Daftar berikut mencatat rute implementasi saat ini.
 
 | Metode | Rute | Akses |
 |---|---|---|

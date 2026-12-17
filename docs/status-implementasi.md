@@ -16,7 +16,7 @@
 
 - Pengiriman media keluar, lokasi, kontak dan polling, penerusan media, penyebutan anggota, serta pengelolaan anggota dan profil grup.
 - Penyambungan pemicu transaksi, invoice dan pengingat ke alur bisnis APDERIS serta pemilihan mode pengiriman per toko.
-- Validasi OpenAPI di Swagger UI dan pengujian koleksi Postman terhadap lingkungan staging.
+- Pengujian Swagger UI dan koleksi Postman terhadap lingkungan staging.
 - Pairing dan pengiriman dua arah dengan nomor uji khusus, pengujian browser menyeluruh, pengukuran beban pada VPS sasaran, serta latihan pemulihan cadangan terisolasi.
 - Staging dan persetujuan rilis produksi sesuai [target operasional](operasional.md).
 

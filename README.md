@@ -2,6 +2,12 @@
 
 Gateway menyediakan pairing melalui backend, percakapan, antrean pengiriman dan integrasi APDERISv2. Docker Compose menjalankan PostgreSQL, migrasi Flyway, penyiapan akun database, lalu gateway. Lihat [status implementasi](docs/status-implementasi.md) untuk batas pengujian dan kesiapan rilis.
 
+Dokumentasi API interaktif tersedia di `http://127.0.0.1:8080/docs` ketika
+gateway lokal berjalan. Halaman ini menampilkan OpenAPI dan menyediakan
+otorisasi serta fitur **Try it out**. Gunakan kredensial dan akun uji karena
+permintaan dapat mengubah data atau mengirim pesan. Halaman dokumentasi
+bersifat publik pada gateway. Batasi akses melalui reverse proxy jika diperlukan.
+
 ## Penyimpanan sesi WhatsApp
 
 Migrasi V5 membuat skema `whatsmeow` dan tabel penghubung akun di `gateway`. Saat gateway mulai, whatsmeow menyiapkan atau memperbarui tabelnya di skema tersebut. Proses ini memakai kunci advisory PostgreSQL untuk mencegah dua gateway menjalankan pembaruan skema bersamaan. Akun database gateway mendapat izin membuat tabel di skema `whatsmeow`.

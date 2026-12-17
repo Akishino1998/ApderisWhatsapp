@@ -306,6 +306,26 @@ func TestBrowserChatAndRevocation(t *testing.T) {
 	}
 	server := httptest.NewServer(httpapi.New(slog.New(slog.NewTextHandler(io.Discard, nil)), func(context.Context) error { return nil }, db, nil))
 	defer server.Close()
+	for _, tc := range []struct {
+		site string
+		code int
+	}{{"same-origin", http.StatusOK}, {"cross-site", http.StatusForbidden}} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/v1/accounts/"+id.String()+"/conversations", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Origin", server.URL)
+		req.Header.Set("Sec-Fetch-Site", tc.site)
+		res, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != tc.code {
+			t.Fatalf("origin %s: got %d, want %d", tc.site, res.StatusCode, tc.code)
+		}
+	}
 	conn, _, err := websocket.Dial(ctx, server.URL+"/v1/realtime", &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{origin}}})
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,6 @@
 # Draf kontrak integrasi v1
 
-Bagian dari [blueprint](blueprint.md). Rute dan payload di bawah adalah usulan untuk review. Lihat [OpenAPI](api/openapi.json), [koleksi Postman](api/owafs.postman_collection.json), dan [aturan pengiriman event](integrasi.md). Swagger UI terbatas akan dipasang saat implementasi.
+Bagian dari [blueprint](blueprint.md). Rute dan payload di bawah menjadi panduan kontrak. Lihat [OpenAPI](api/openapi.json), [koleksi Postman](api/owafs.postman_collection.json), dan [aturan pengiriman event](integrasi.md). Swagger UI tersedia di `/docs` pada gateway.
 
 ## REST
 

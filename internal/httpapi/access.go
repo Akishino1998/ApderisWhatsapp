@@ -86,7 +86,7 @@ func browser(db *pgxpool.Pool, permission string, next userAction) http.HandlerF
 			}
 			return
 		}
-		if origin := r.Header.Get("Origin"); origin != "" && !access.OriginFor(r.Context(), db, claims, origin) {
+		if origin := r.Header.Get("Origin"); origin != "" && !sameOriginRequest(r) && !access.OriginFor(r.Context(), db, claims, origin) {
 			apiFailure(w, 403, "origin_denied")
 			return
 		}

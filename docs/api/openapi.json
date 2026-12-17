@@ -7,14 +7,14 @@
   },
   "servers": [
     {
-      "url": "https://whatsapp.apderis.com/v1"
+      "url": "/v1"
     }
   ],
   "paths": {
     "/application": {
       "get": {
         "operationId": "applicationInfo",
-        "summary": "applicationInfo",
+        "summary": "Informasi aplikasi terhubung",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -41,6 +41,9 @@
           {
             "AppKey": []
           }
+        ],
+        "tags": [
+          "Konfigurasi"
         ]
       }
     },
@@ -97,7 +100,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}": {
@@ -141,7 +147,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}/entitlements": {
@@ -200,7 +209,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}/accounts": {
@@ -267,7 +279,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       },
       "get": {
         "operationId": "listAccounts",
@@ -309,13 +324,16 @@
               "format": "uuid"
             }
           }
+        ],
+        "tags": [
+          "Tenant dan akun"
         ]
       }
     },
     "/tenants/{tenant}/account-selection": {
       "put": {
         "operationId": "selectAccounts",
-        "summary": "selectAccounts",
+        "summary": "Pilih akun setelah perubahan kuota",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -363,13 +381,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}/revocations": {
       "post": {
         "operationId": "revokeAccess",
-        "summary": "Naikkan versi izin minimum",
+        "summary": "Cabut akses pengguna",
         "security": [
           {
             "AppKey": []
@@ -417,7 +438,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}/accounts/{account}/pairings": {
@@ -494,7 +518,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}/accounts/{account}/pairings/{pairing}": {
@@ -564,13 +591,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/tenants/{tenant}/accounts/{account}/disconnect": {
       "post": {
         "operationId": "disconnectAccount",
-        "summary": "Putuskan akun",
+        "summary": "Putuskan sesi akun",
         "security": [
           {
             "AppKey": []
@@ -625,13 +655,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Tenant dan akun"
+        ]
       }
     },
     "/browser-config": {
       "put": {
         "operationId": "configureBrowser",
-        "summary": "configureBrowser",
+        "summary": "Atur JWT dan origin browser",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -668,13 +701,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Konfigurasi"
+        ]
       }
     },
     "/webhook-config": {
       "put": {
         "operationId": "configureWebhook",
-        "summary": "configureWebhook",
+        "summary": "Atur tujuan webhook",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -711,13 +747,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Konfigurasi"
+        ]
       }
     },
     "/dispatch-config": {
       "put": {
         "operationId": "configureDispatch",
-        "summary": "configureDispatch",
+        "summary": "Atur pemeriksaan notifikasi bisnis",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -754,13 +793,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Konfigurasi"
+        ]
       }
     },
     "/tenants/{tenant}/accounts/{account}/notifications": {
       "post": {
         "operationId": "queueNotification",
-        "summary": "queueNotification",
+        "summary": "Antrekan notifikasi bisnis",
         "responses": {
           "202": {
             "description": "Berhasil",
@@ -817,13 +859,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Notifikasi"
+        ]
       }
     },
     "/tenants/{tenant}/accounts/{account}/conversations/{conversation}/identity": {
       "get": {
         "operationId": "conversationIdentity",
-        "summary": "conversationIdentity",
+        "summary": "Ambil identitas kontak percakapan",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -879,13 +924,16 @@
               "format": "uuid"
             }
           }
+        ],
+        "tags": [
+          "Tenant dan akun"
         ]
       }
     },
     "/webhook-deliveries/{event}/retry": {
       "post": {
         "operationId": "retryWebhook",
-        "summary": "retryWebhook",
+        "summary": "Ulangi pengiriman webhook",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -923,6 +971,9 @@
               "format": "uuid"
             }
           }
+        ],
+        "tags": [
+          "Konfigurasi"
         ]
       }
     },
@@ -967,7 +1018,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/conversations/{conversation}/messages": {
@@ -1029,13 +1083,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/conversations/{conversation}/read": {
       "put": {
         "operationId": "viewMessages",
-        "summary": "Perbarui posisi baca",
+        "summary": "Catat pesan yang dilihat",
         "security": [
           {
             "UserJWT": []
@@ -1092,7 +1149,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/messages": {
@@ -1156,7 +1216,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/messages/{message}": {
@@ -1209,7 +1272,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/messages/{message}/cancel": {
@@ -1262,13 +1328,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/messages/{message}/actions": {
       "post": {
         "operationId": "queueAction",
-        "summary": "queueAction",
+        "summary": "Antrekan edit, hapus, atau reaksi",
         "responses": {
           "202": {
             "description": "Berhasil",
@@ -1335,13 +1404,16 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/message-actions/{action}": {
       "get": {
         "operationId": "actionStatus",
-        "summary": "actionStatus",
+        "summary": "Periksa status tindakan pesan",
         "responses": {
           "200": {
             "description": "Berhasil",
@@ -1388,6 +1460,9 @@
               "format": "uuid"
             }
           }
+        ],
+        "tags": [
+          "Percakapan"
         ]
       }
     },
@@ -1442,7 +1517,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/search": {
@@ -1520,7 +1598,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/accounts/{account}/changes": {
@@ -1572,7 +1653,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Percakapan"
+        ]
       }
     },
     "/realtime/tickets": {
@@ -1605,7 +1689,10 @@
               }
             }
           }
-        }
+        },
+        "tags": [
+          "Realtime"
+        ]
       }
     },
     "/realtime": {
@@ -1617,7 +1704,10 @@
             "description": "WebSocket. Kirim tiket pada frame autentikasi pertama."
           }
         },
-        "security": []
+        "security": [],
+        "tags": [
+          "Realtime"
+        ]
       }
     }
   },
@@ -2542,5 +2632,22 @@
         "bearerFormat": "JWT"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Konfigurasi"
+    },
+    {
+      "name": "Tenant dan akun"
+    },
+    {
+      "name": "Percakapan"
+    },
+    {
+      "name": "Notifikasi"
+    },
+    {
+      "name": "Realtime"
+    }
+  ]
 }

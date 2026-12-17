@@ -102,6 +102,21 @@ const definitions = [
     ['post', '/realtime/tickets', 'issueTicket', null, 'Ticket'],
     ['get', '/realtime', 'realtime'],
 ];
+const summaries = {
+    applicationInfo: 'Informasi aplikasi terhubung',
+    selectAccounts: 'Pilih akun setelah perubahan kuota',
+    revokeAccess: 'Cabut akses pengguna',
+    disconnectAccount: 'Putuskan sesi akun',
+    configureBrowser: 'Atur JWT dan origin browser',
+    configureWebhook: 'Atur tujuan webhook',
+    configureDispatch: 'Atur pemeriksaan notifikasi bisnis',
+    queueNotification: 'Antrekan notifikasi bisnis',
+    conversationIdentity: 'Ambil identitas kontak percakapan',
+    retryWebhook: 'Ulangi pengiriman webhook',
+    viewMessages: 'Catat pesan yang dilihat',
+    queueAction: 'Antrekan edit, hapus, atau reaksi',
+    actionStatus: 'Periksa status tindakan pesan',
+};
 const content = schema => ({'application/json': {schema: ref(schema)}});
 const paths = {};
 for (const [method, route, operationId, input, output] of definitions) {
@@ -113,6 +128,12 @@ for (const [method, route, operationId, input, output] of definitions) {
             default: {description: 'Kesalahan', content: content('Error')}}};
     }
     op.operationId = operationId;
+    if (summaries[operationId]) op.summary = summaries[operationId];
+    const tag = route.startsWith('/accounts/') ? 'Percakapan' :
+        route.startsWith('/realtime') ? 'Realtime' :
+        route.endsWith('/notifications') ? 'Notifikasi' :
+        route.startsWith('/tenants/') ? 'Tenant dan akun' : 'Konfigurasi';
+    op.tags = [tag];
     op.security = route === '/realtime' ? [] : [{[backend ? 'AppKey' : 'UserJWT']: []}];
     const params = [...route.matchAll(/\{([^}]+)\}/g)].map(m => ({
         name: m[1], in: 'path', required: true, schema: m[1] === 'external_id' ? string : uuid,
@@ -147,7 +168,9 @@ for (const [method, route, operationId, input, output] of definitions) {
     (paths[route] ||= {})[method] = op;
 }
 doc.info.version = '1.0.0';
+doc.servers = [{url: '/v1'}];
 doc.info.description = 'API gateway. Backend memakai X-API-Key dan browser memakai JWT berlingkup akun. WebSocket memakai tiket sekali pakai.';
+doc.tags = ['Konfigurasi', 'Tenant dan akun', 'Percakapan', 'Notifikasi', 'Realtime'].map(name => ({name}));
 doc.paths = paths;
 // Keep the contract inventory aligned with the registered public routes.
 const sourceDir = path.join(root, 'internal/httpapi');

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	apidocs "whatsapp.apderis.com/gateway/docs/api"
 	"whatsapp.apderis.com/gateway/internal/access"
 	"whatsapp.apderis.com/gateway/internal/chat"
 	"whatsapp.apderis.com/gateway/internal/storage"
@@ -46,7 +48,7 @@ func NewWithChat(log *slog.Logger, check func(context.Context) error, db *pgxpoo
 			path := req.URL.Path
 			if origin != "" && (strings.HasPrefix(path, "/v1/accounts/") || path == "/v1/realtime/tickets") {
 				w.Header().Add("Vary", "Origin")
-				if !access.AllowedOrigin(req.Context(), db, origin) {
+				if !sameOriginRequest(req) && !access.AllowedOrigin(req.Context(), db, origin) {
 					apiFailure(w, 403, "origin_denied")
 					return
 				}
@@ -65,6 +67,9 @@ func NewWithChat(log *slog.Logger, check func(context.Context) error, db *pgxpoo
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		status(w, http.StatusOK, "ok")
 	})
+	docs := apidocs.Handler()
+	r.Handle("/docs", docs)
+	r.Handle("/docs/*", docs)
 	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {
 		ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
 		defer cancel()
@@ -96,6 +101,18 @@ func NewWithChat(log *slog.Logger, check func(context.Context) error, db *pgxpoo
 	chatRoutes(r, db, chats)
 	mediaRoutes(r, db, chats, manager)
 	return r
+}
+
+// Fetch metadata identifies browser requests made by the gateway's own UI.
+// Host matching also protects deployments behind a TLS-terminating proxy.
+func sameOriginRequest(r *http.Request) bool {
+	if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+		return false
+	}
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && (origin.Scheme == "http" || origin.Scheme == "https") &&
+		origin.Host != "" && strings.EqualFold(origin.Host, r.Host) &&
+		origin.User == nil && origin.Path == "" && origin.RawQuery == "" && origin.Fragment == ""
 }
 
 func status(w http.ResponseWriter, code int, value string) {

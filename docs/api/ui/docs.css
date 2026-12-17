@@ -1,0 +1,18 @@
+html { background: #f5f7fa; }
+body { margin: 0; color: #172b40; font-family: system-ui, sans-serif; }
+.docs-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 1.5rem;
+  padding: 2rem max(5vw, 1.25rem); color: #fff; background: #12334a;
+}
+.docs-brand { color: #8ce2cf; font-size: .8rem; font-weight: 700; letter-spacing: .12em; }
+.docs-header h1 { margin: .35rem 0; font-size: clamp(1.7rem, 4vw, 2.7rem); line-height: 1.15; }
+.docs-header p { margin: .5rem 0 0; color: #d4e2ed; }
+.docs-header a {
+  flex-shrink: 0; padding: .7rem 1rem; border: 1px solid #82cbbd; border-radius: .4rem;
+  color: #fff; text-decoration: none; font-weight: 600;
+}
+.docs-header a:hover, .docs-header a:focus-visible { background: #24576c; }
+.docs-notice { padding: .8rem max(5vw, 1.25rem); background: #fff2d5; color: #684200; font-size: .9rem; }
+@media (max-width: 600px) {
+  .docs-header { align-items: flex-start; flex-direction: column; padding-block: 1.3rem; }
+}

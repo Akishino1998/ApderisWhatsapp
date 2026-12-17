@@ -3,3 +3,6 @@
 !go.sum
 !cmd/
 !internal/
+!docs/
+!docs/api/
+!docs/api/**

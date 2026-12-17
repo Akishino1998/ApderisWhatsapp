@@ -14,7 +14,7 @@
 
 Koleksi Postman memakai alamat lokal dan variabel kredensial kosong. Jangan menjalankan seluruh koleksi pada akun aktif karena ada operasi pencabutan dan pemutusan sesi. Gunakan kembali kunci idempotensi untuk mengulang permintaan yang sama.
 
-Kontrak pengiriman mencakup teks, balasan, dan penerusan teks. Unggah media dan pengelolaan grup masih memerlukan implementasi. Swagger UI belum dijalankan. Target produk lengkap tercantum di rancangan.
+Kontrak pengiriman mencakup teks, balasan, dan penerusan teks. Unggah media dan pengelolaan grup masih memerlukan implementasi. Halaman Swagger UI tersedia di `/docs` pada gateway yang berjalan. Target produk lengkap tercantum di rancangan.
 
 Periksa kesesuaian kontrak dengan `node scripts/sync-openapi.js --check` dan
 `node scripts/sync-postman.js --check`. Setelah mengubah kontrak, jalankan
