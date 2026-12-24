@@ -18,7 +18,7 @@ services:
       retries: 20
 
   migrate:
-    image: flyway/flyway:11-alpine
+    image: flyway/flyway:13-alpine
     depends_on:
       postgres:
         condition: service_healthy
